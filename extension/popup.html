@@ -55,7 +55,7 @@
   html { font-size: 15px; }
   body {
     width: 480px;
-    max-height: 600px;
+    height: 600px; /* Chrome's maximum popup height; a fixed size avoids resize flicker */
     background: var(--bg);
     color: var(--text);
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -137,11 +137,13 @@
   .finding .chev { color: var(--muted); font-size: .93rem; }
   .finding .body { padding: 2px 12px 12px; border-top: 1px solid var(--border); background: var(--surface); }
   .finding .body p { margin-top: 9px; }
-  .finding .label { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 11px; }
+  .finding .label { font-size: .87rem; font-weight: 700; color: var(--muted); margin-top: 12px; }
   .match {
     margin-top: 5px; padding: 8px 10px; border-radius: 6px; border-left: 4px solid var(--danger);
     background: var(--bg); font-family: var(--mono); font-size: .87rem; word-break: break-word; white-space: pre-wrap;
   }
+  .btn.small { margin-top: 7px; padding: 6px 11px; }
+  .more { color: var(--muted); font-size: .93rem; }
   .meta { font-family: var(--mono); font-size: .87rem; color: var(--muted); margin-top: 9px; }
 
   label.field { display: block; font-weight: 600; margin-bottom: 6px; }

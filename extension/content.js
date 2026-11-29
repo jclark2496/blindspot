@@ -312,10 +312,11 @@
       element = element.parentElement;
     }
     if (!element) return false;
-    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const tall = element.getBoundingClientRect().height > window.innerHeight * 0.8;
+    element.scrollIntoView({ block: tall ? 'start' : 'center', behavior: 'smooth' });
     const previous = { outline: element.style.outline, offset: element.style.outlineOffset };
     element.style.outline = '4px solid #e11d48';
-    element.style.outlineOffset = '3px';
+    element.style.outlineOffset = '-4px';
     setTimeout(() => {
       element.style.outline = previous.outline;
       element.style.outlineOffset = previous.offset;

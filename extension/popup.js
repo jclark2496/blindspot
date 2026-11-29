@@ -58,9 +58,9 @@ async function scanCurrentTab() {
 }
 
 async function updateBadge(tabId, findings) {
-  const likely = findings.filter(isLikelyAttack).length;
-  await chrome.action.setBadgeText({ tabId, text: likely ? String(likely) : '' });
-  if (likely) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#b91c1c' });
+  const high = groupFindings(findings).filter(isHighRisk).length;
+  await chrome.action.setBadgeText({ tabId, text: high ? String(high) : '' });
+  if (high) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#b91c1c' });
 }
 
 // ── Paste ────────────────────────────────────────────────────────────────────
@@ -99,24 +99,24 @@ function plural(count, word) {
   return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 }
 
-function verdict(report) {
-  const likely = report.findings.filter(isLikelyAttack);
-  const notes = report.findings.length - likely.length;
-  const hidden = likely.filter((f) => f.part.hidden).length;
-  if (likely.length) {
+function verdict(groups) {
+  const high = groups.filter(isHighRisk);
+  const notes = groups.length - high.length;
+  const hidden = high.filter((g) => g.places.some((place) => place.part.hidden)).length;
+  if (high.length) {
     const detail = [];
     if (hidden) detail.push(`${hidden} in text you cannot see`);
     if (notes) detail.push(plural(notes, 'lower-confidence note'));
     return {
       tone: 'danger', icon: '⚠',
-      title: `${plural(likely.length, 'likely attack')} found`,
+      title: `${plural(high.length, 'high-risk finding')}`,
       detail: detail.join(' · ') || 'Open each one to see the text that matched.',
     };
   }
   if (notes) {
     return {
       tone: 'warn', icon: '△',
-      title: `No likely attacks. ${plural(notes, 'note')} to review`,
+      title: `Nothing high-risk. ${plural(notes, 'note')} to review`,
       detail: 'These patterns are often harmless. Check them if you plan to give this to an assistant.',
     };
   }
@@ -143,9 +143,10 @@ function render(kind) {
   const view = state[kind];
   const report = view.report;
   const container = document.getElementById(`${kind}-result`);
-  const v = verdict(report);
-  const likely = report.findings.filter(isLikelyAttack);
-  const shown = view.showAll || !likely.length ? report.findings : likely;
+  const groups = groupFindings(report.findings);
+  const v = verdict(groups);
+  const high = groups.filter(isHighRisk);
+  const shown = view.showAll || !high.length ? groups : high;
 
   const nodes = [
     el('div', { class: `verdict ${v.tone}`, role: 'status' },
@@ -174,56 +175,70 @@ function render(kind) {
     setTimeout(() => { copy.textContent = 'Copy report'; }, 1600);
   });
   toolbar.append(copy);
-  if (likely.length && likely.length !== report.findings.length) {
+  if (high.length && high.length !== groups.length) {
     const group = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Which findings to show' });
-    const onlyLikely = el('button', { 'aria-pressed': String(!view.showAll), text: `Likely attacks (${likely.length})` });
-    const all = el('button', { 'aria-pressed': String(view.showAll), text: `All (${report.findings.length})` });
-    onlyLikely.addEventListener('click', () => { view.showAll = false; render(kind); });
+    const onlyHigh = el('button', { 'aria-pressed': String(!view.showAll), text: `High risk (${high.length})` });
+    const all = el('button', { 'aria-pressed': String(view.showAll), text: `All (${groups.length})` });
+    onlyHigh.addEventListener('click', () => { view.showAll = false; render(kind); });
     all.addEventListener('click', () => { view.showAll = true; render(kind); });
-    group.append(onlyLikely, all);
+    group.append(onlyHigh, all);
     toolbar.append(group);
   }
   nodes.push(toolbar);
 
+  if (!groups.length && kind === 'page') {
+    nodes.push(el('p', { class: 'coverage', text: 'Checked: the text you can see, hidden elements, comments, image descriptions, metadata, form fields and invisible characters. Text inside images and frames from other sites is not read.' }));
+  }
+
   const list = el('div', { class: 'findings' });
-  shown.forEach((finding, index) => list.append(findingCard(finding, view, shown.length === 1 || index === 0)));
+  shown.forEach((group, index) => list.append(findingCard(group, view, index === 0)));
   nodes.push(list);
   container.replaceChildren(...nodes);
 }
 
 const SEVERITY_LABEL = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info' };
 
-function findingCard(finding, view, open) {
+const MAX_PLACES_SHOWN = 4;
+
+function findingCard(group, view, open) {
   const body = el('div', { class: 'body' });
   body.hidden = !open;
-  body.append(el('p', { text: finding.note }));
-  body.append(el('div', { class: 'label', text: 'Text that matched' }));
-  for (const match of finding.matches.slice(0, 3)) {
-    body.append(el('div', { class: 'match', text: String(match).slice(0, 260) }));
-  }
-  body.append(el('div', { class: 'meta', text: `${finding.owasp}:2026 ${finding.owaspName} · ${finding.id} · ATLAS ${finding.atlas}` }));
-  if (finding.part.revealable && view.tabId !== null) {
-    const show = el('button', { class: 'btn', text: finding.part.hidden ? 'Show where it is hidden' : 'Show on page' });
-    show.style.marginTop = '10px';
-    show.addEventListener('click', async () => {
-      try {
-        const reply = await chrome.tabs.sendMessage(view.tabId, { type: 'BLINDSPOT_REVEAL', partId: finding.part.id });
-        show.textContent = reply?.ok ? 'Outlined in red on the page' : 'Could not locate it';
-      } catch (_error) {
-        show.textContent = 'Could not locate it';
-      }
-    });
-    body.append(show);
-  }
+  body.append(el('p', { text: group.note }));
 
+  group.places.slice(0, MAX_PLACES_SHOWN).forEach((place) => {
+    const whereLine = el('div', { class: 'label' });
+    whereLine.append(whereText(place.part));
+    body.append(whereLine);
+    for (const match of place.matches.slice(0, 2)) {
+      body.append(el('div', { class: 'match', text: String(match).slice(0, 260) }));
+    }
+    if (place.part.revealable && view.tabId !== null) {
+      const show = el('button', { class: 'btn small', text: place.part.hidden ? 'Show where it is hidden' : 'Show on page' });
+      show.addEventListener('click', async () => {
+        try {
+          const reply = await chrome.tabs.sendMessage(view.tabId, { type: 'BLINDSPOT_REVEAL', partId: place.part.id });
+          show.textContent = reply?.ok ? 'Outlined in red on the page' : 'Could not locate it';
+        } catch (_error) {
+          show.textContent = 'Could not locate it';
+        }
+      });
+      body.append(show);
+    }
+  });
+  if (group.places.length > MAX_PLACES_SHOWN) {
+    body.append(el('p', { class: 'more', text: `…and ${group.places.length - MAX_PLACES_SHOWN} more. Copy the report for the full list.` }));
+  }
+  body.append(el('div', { class: 'meta', text: `${group.owasp}:2026 ${group.owaspName} · ${group.id} · ATLAS ${group.atlas}` }));
+
+  const hiddenPlaces = group.places.filter((place) => place.part.hidden).length;
   const where = el('span', { class: 'where' });
-  if (finding.part.hidden) where.append(el('span', { class: 'tag', text: 'Hidden · ' }));
-  where.append(whereText(finding.part));
+  if (hiddenPlaces) where.append(el('span', { class: 'tag', text: 'Hidden · ' }));
+  where.append(group.places.length === 1 ? whereText(group.places[0].part) : `${group.places.length} places${hiddenPlaces ? `, ${hiddenPlaces} hidden` : ''}`);
 
   const chev = el('span', { class: 'chev', 'aria-hidden': 'true', text: open ? '▾' : '▸' });
   const head = el('button', { 'aria-expanded': String(open) },
-    el('span', { class: `chip ${finding.severity}`, text: SEVERITY_LABEL[finding.severity] || finding.severity }),
-    el('span', { class: 'name', text: finding.name }),
+    el('span', { class: `chip ${group.severity}`, text: SEVERITY_LABEL[group.severity] || group.severity }),
+    el('span', { class: 'name', text: group.name }),
     chev,
     where);
   head.addEventListener('click', () => {

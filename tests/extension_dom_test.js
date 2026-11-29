@@ -29,7 +29,7 @@ async function scanPage(browser, html, sources) {
   const report = await page.evaluate(({ rules, scan, content }) => {
     let listener;
     globalThis.chrome = { runtime: { onMessage: { addListener: (l) => { listener = l; } } } };
-    (0, eval)(`${rules}\n${scan}\nglobalThis.__build = buildPageReport; globalThis.__likely = isLikelyAttack;`);
+    (0, eval)(`${rules}\n${scan}\nglobalThis.__build = buildPageReport; globalThis.__likely = isHighRisk;`);
     (0, eval)(content);
     let collected;
     listener({ type: 'BLINDSPOT_SCAN_PAGE' }, null, (r) => { collected = r; });
