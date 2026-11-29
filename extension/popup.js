@@ -1,9 +1,38 @@
 // popup.js — user-initiated, current-tab scanning entirely inside the extension.
 
 const state = {
+  active: 'page',
   page: { report: null, showAll: false, tabId: null },
   paste: { report: null, showAll: false, tabId: null },
 };
+
+// ── Small DOM helpers (nodes are built, never parsed from strings) ────────────────────────────────
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+const SVG_NS = document.querySelector('svg').namespaceURI;
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'sym');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function plural(count, word) {
+  return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
+}
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
@@ -14,28 +43,55 @@ for (const name of TABS) {
       document.getElementById(`tab-${other}`).setAttribute('aria-selected', String(other === name));
       document.getElementById(`view-${other}`).hidden = other !== name;
     }
+    state.active = name;
+    updateToolbar();
   });
 }
 
-document.getElementById('version').textContent = `v${chrome.runtime.getManifest().version}`;
+function updateToolbar() {
+  document.getElementById('rescan-btn').hidden = state.active !== 'page';
+  document.getElementById('copy-btn').hidden = state.active === 'about' || !state[state.active].report;
+}
+
 document.getElementById('about-rules').textContent =
-  `${RULES.length} rules, labelled with the ${OWASP_EDITION} and MITRE ATLAS.`;
+  `Version ${chrome.runtime.getManifest().version}, ${RULES.length} rules. Findings are labelled with the ${OWASP_EDITION} and MITRE ATLAS.`;
+
+document.getElementById('rescan-btn').addEventListener('click', scanCurrentTab);
+
+document.getElementById('copy-btn').addEventListener('click', async () => {
+  const button = document.getElementById('copy-btn');
+  const report = state[state.active]?.report;
+  if (!report) return;
+  try {
+    await navigator.clipboard.writeText(reportAsText(report));
+    button.title = 'Copied';
+    button.style.color = 'var(--green)';
+  } catch (_error) {
+    button.title = 'Copy failed';
+    button.style.color = 'var(--red)';
+  }
+  setTimeout(() => { button.title = 'Copy report'; button.style.color = ''; }, 1500);
+});
+
+document.getElementById('back-btn').addEventListener('click', () => {
+  document.getElementById('screen-detail').hidden = true;
+  document.getElementById('screen-main').hidden = false;
+});
 
 // ── Current tab ──────────────────────────────────────────────────────────────
 
 scanCurrentTab();
 
 async function scanCurrentTab() {
-  const container = document.getElementById('page-result');
-  setStatus(container, 'Reading this page…');
+  showMessage('page', 'scan', '', 'Scanning this page', 'Reading what you can see and what you cannot.');
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) return setStatus(container, 'Cannot access the current tab.');
+  if (!tab?.id) return showMessage('page', 'scan', '', 'Cannot reach this tab', 'Try again, or use Paste.');
 
   if (tab.url) {
     let protocol;
     try { protocol = new URL(tab.url).protocol; } catch (_error) { protocol = ''; }
     if (!['http:', 'https:', 'file:'].includes(protocol)) {
-      return setStatus(container, 'Chrome protects this page from extensions. Open a regular web page, or use Paste text.');
+      return showMessage('page', 'scan', '', 'This page cannot be scanned', 'Chrome protects this page from extensions. Open a regular web page, or use Paste.');
     }
   }
 
@@ -46,21 +102,21 @@ async function scanCurrentTab() {
     });
     const page = await chrome.tabs.sendMessage(tab.id, { type: 'BLINDSPOT_SCAN_PAGE' });
     if (!page?.parts?.length) {
-      return setStatus(container, 'There is no text on this page to scan. Try Paste text.');
+      return showMessage('page', 'scan', '', 'No text on this page', 'There is nothing to scan here. Try Paste.');
     }
     state.page.report = buildPageReport(page);
     state.page.tabId = tab.id;
     await updateBadge(tab.id, state.page.report.findings);
     render('page');
   } catch (_error) {
-    setStatus(container, 'Chrome could not grant access to this page. Open a regular web page, or use Paste text.');
+    showMessage('page', 'scan', '', 'This page cannot be scanned', 'Chrome could not grant access to this page. Open a regular web page, or use Paste.');
   }
 }
 
 async function updateBadge(tabId, findings) {
   const high = groupFindings(findings).filter(isHighRisk).length;
   await chrome.action.setBadgeText({ tabId, text: high ? String(high) : '' });
-  if (high) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#b91c1c' });
+  if (high) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#ff3b30' });
 }
 
 // ── Paste ────────────────────────────────────────────────────────────────────
@@ -76,27 +132,24 @@ document.getElementById('paste-clear').addEventListener('click', () => {
   document.getElementById('paste-area').value = '';
   document.getElementById('paste-result').replaceChildren();
   state.paste.report = null;
+  updateToolbar();
 });
 
 // ── Rendering ────────────────────────────────────────────────────────────────
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === 'class') node.className = value;
-    else if (key === 'text') node.textContent = value;
-    else node.setAttribute(key, value);
-  }
-  for (const child of children) if (child) node.append(child);
-  return node;
+function summary(tone, symbol, title, detail, compact) {
+  const glyph = el('div', { class: `glyph ${tone}` });
+  glyph.append(icon(symbol));
+  return el('div', { class: `summary${compact ? ' compact' : ''}`, role: 'status' },
+    glyph, el('h2', { text: title }), el('p', { text: detail }));
 }
 
-function setStatus(container, message) {
-  container.replaceChildren(el('p', { class: 'status', text: message }));
-}
-
-function plural(count, word) {
-  return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
+function showMessage(kind, symbol, tone, title, detail) {
+  state[kind].report = null;
+  const container = document.getElementById(`${kind}-result`);
+  container.dataset.ready = '';
+  container.replaceChildren(summary(tone, symbol, title, detail, false));
+  updateToolbar();
 }
 
 function verdict(groups) {
@@ -104,147 +157,150 @@ function verdict(groups) {
   const notes = groups.length - high.length;
   const hidden = high.filter((g) => g.places.some((place) => place.part.hidden)).length;
   if (high.length) {
-    const detail = [];
-    if (hidden) detail.push(`${hidden} in text you cannot see`);
-    if (notes) detail.push(plural(notes, 'lower-confidence note'));
-    return {
-      tone: 'danger', icon: '⚠',
-      title: `${plural(high.length, 'high-risk finding')}`,
-      detail: detail.join(' · ') || 'Open each one to see the text that matched.',
-    };
+    let detail = 'Open one to see the text that matched.';
+    if (hidden === high.length) detail = high.length === 1 ? 'It is hidden from view.' : 'All of them are hidden from view.';
+    else if (hidden) detail = `${hidden} ${hidden === 1 ? 'is' : 'are'} hidden from view.`;
+    return { tone: 'red', symbol: 'alert', title: `${plural(high.length, 'issue')} found`, detail };
   }
   if (notes) {
-    return {
-      tone: 'warn', icon: '△',
-      title: `Nothing high-risk. ${plural(notes, 'note')} to review`,
-      detail: 'These patterns are often harmless. Check them if you plan to give this to an assistant.',
-    };
+    return { tone: 'orange', symbol: 'alert', title: 'Nothing high risk', detail: `${plural(notes, 'note')} worth a look. These are often harmless.` };
   }
-  return {
-    tone: 'ok', icon: '✓',
-    title: 'Nothing flagged',
-    detail: `None of the ${RULES.length} rules matched. This is not a guarantee of safety.`,
-  };
+  return { tone: 'green', symbol: 'ok', title: 'No issues found', detail: 'Nothing here matched.' };
 }
 
 function coverageLine(report, kind) {
   const c = report.counts;
-  if (kind === 'paste') return `Scanned ${plural(c.visibleChars || 0, 'character')} of pasted text.`;
-  const bits = [`${plural(c.visibleChars || 0, 'character')} of visible text`];
-  if (c.hiddenPlaces) bits.push(plural(c.hiddenPlaces, 'hidden block'));
-  if (c.attributes) bits.push(plural(c.attributes, 'attribute'));
-  if (c.metadata) bits.push(plural(c.metadata, 'metadata field'));
-  if (c.comments) bits.push(plural(c.comments, 'comment'));
-  if (c.frames) bits.push(plural(c.frames, 'embedded frame'));
-  return `Scanned ${bits.join(', ')}.`;
+  const chars = plural(c.visibleChars || 0, 'character');
+  if (kind === 'paste') return `Scanned ${chars} of pasted text.`;
+  const hiddenPlaces = (c.hiddenPlaces || 0) + (c.attributes || 0) + (c.metadata || 0) + (c.comments || 0);
+  return `Scanned ${chars} of visible text and ${plural(hiddenPlaces, 'hidden place')}.`;
 }
+
+const CHECKED_FOR = ['Prompt injection', 'Data theft', 'Agents pushed to act', 'System prompt extraction', 'Unsafe output'];
 
 function render(kind) {
   const view = state[kind];
   const report = view.report;
   const container = document.getElementById(`${kind}-result`);
   const groups = groupFindings(report.findings);
-  const v = verdict(groups);
   const high = groups.filter(isHighRisk);
-  const shown = view.showAll || !high.length ? groups : high;
+  const showingAll = view.showAll || !high.length;
+  const shown = showingAll ? groups : high;
+  const v = verdict(groups);
 
-  const nodes = [
-    el('div', { class: `verdict ${v.tone}`, role: 'status' },
-      el('span', { class: 'icon', 'aria-hidden': 'true', text: v.icon }),
-      el('div', {}, el('h2', { text: v.title }), el('p', { text: v.detail }))),
-    el('p', { class: 'coverage', text: coverageLine(report, kind) }),
-  ];
-  if (report.notes.length) {
-    nodes.push(el('div', { class: 'notes' }, ...report.notes.map((note) => el('p', { text: note }))));
-  }
+  const nodes = [summary(v.tone, v.symbol, v.title, v.detail, kind === 'paste')];
 
-  const toolbar = el('div', { class: 'toolbar' });
-  if (kind === 'page') {
-    const rescan = el('button', { class: 'btn', text: 'Scan again' });
-    rescan.addEventListener('click', scanCurrentTab);
-    toolbar.append(rescan);
-  }
-  const copy = el('button', { class: 'btn', text: 'Copy report' });
-  copy.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(reportAsText(report));
-      copy.textContent = 'Copied';
-    } catch (_error) {
-      copy.textContent = 'Copy failed';
+  if (groups.length) {
+    const head = el('div', { class: 'head' }, el('span', { text: showingAll ? (high.length ? 'All findings' : 'Notes') : 'High risk' }));
+    if (high.length && high.length !== groups.length) {
+      const toggle = el('button', { text: view.showAll ? 'Show high risk only' : `Show all ${groups.length}` });
+      toggle.addEventListener('click', () => { view.showAll = !view.showAll; render(kind); });
+      head.append(toggle);
     }
-    setTimeout(() => { copy.textContent = 'Copy report'; }, 1600);
-  });
-  toolbar.append(copy);
-  if (high.length && high.length !== groups.length) {
-    const group = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Which findings to show' });
-    const onlyHigh = el('button', { 'aria-pressed': String(!view.showAll), text: `High risk (${high.length})` });
-    const all = el('button', { 'aria-pressed': String(view.showAll), text: `All (${groups.length})` });
-    onlyHigh.addEventListener('click', () => { view.showAll = false; render(kind); });
-    all.addEventListener('click', () => { view.showAll = true; render(kind); });
-    group.append(onlyHigh, all);
-    toolbar.append(group);
-  }
-  nodes.push(toolbar);
-
-  if (!groups.length && kind === 'page') {
-    nodes.push(el('p', { class: 'coverage', text: 'Checked: the text you can see, hidden elements, comments, image descriptions, metadata, form fields and invisible characters. Text inside images and frames from other sites is not read.' }));
+    nodes.push(head);
+    const list = el('div', { class: 'group' });
+    for (const group of shown) list.append(findingRow(group, view));
+    nodes.push(list);
+  } else {
+    nodes.push(el('div', { class: 'head' }, el('span', { text: 'Checked for' })));
+    const list = el('div', { class: 'group' });
+    for (const name of CHECKED_FOR) {
+      const tick = el('span', { class: 'tick' });
+      tick.append(icon('tick'));
+      list.append(el('div', { class: 'row plain' }, el('div', { class: 'text' }, el('div', { class: 'name', text: name })), tick));
+    }
+    nodes.push(list);
   }
 
-  const list = el('div', { class: 'findings' });
-  shown.forEach((group, index) => list.append(findingCard(group, view, index === 0)));
-  nodes.push(list);
+  nodes.push(el('p', { class: 'foot', text: coverageLine(report, kind) + (groups.length ? '' : ' Blindspot matches known patterns, so new wording can get past it.') }));
+  for (const note of report.notes) nodes.push(el('p', { class: 'foot', text: note }));
+
   container.replaceChildren(...nodes);
+  container.dataset.ready = '1';
+  updateToolbar();
+}
+
+function findingRow(group, view) {
+  const hiddenPlaces = group.places.filter((place) => place.part.hidden).length;
+  const sub = el('div', { class: 'sub' });
+  if (hiddenPlaces) {
+    sub.append(icon('hidden'), el('span', { class: 'hid', text: 'Hidden' }), el('span', { text: '·' }));
+  }
+  sub.append(el('span', { text: group.places.length > 1 ? `${group.places.length} places` : riskFamily(group) }));
+
+  const chev = el('span', { class: 'chev' });
+  chev.append(icon('chev'));
+  const row = el('button', { class: 'row' },
+    el('span', { class: `dot ${group.severity}` }),
+    el('div', { class: 'text' }, el('div', { class: 'name', text: group.name }), sub),
+    chev);
+  row.addEventListener('click', () => showDetail(group, view));
+  return row;
 }
 
 const SEVERITY_LABEL = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info' };
-
 const MAX_PLACES_SHOWN = 4;
 
-function findingCard(group, view, open) {
-  const body = el('div', { class: 'body' });
-  body.hidden = !open;
-  body.append(el('p', { text: group.note }));
+function placeLabel(part) {
+  if (part.kind === 'hidden') return `Hidden: ${part.why}`;
+  if (part.hidden) return `Hidden: ${part.label}`;
+  return part.label;
+}
 
-  group.places.slice(0, MAX_PLACES_SHOWN).forEach((place) => {
-    const whereLine = el('div', { class: 'label' });
-    whereLine.append(whereText(place.part));
-    body.append(whereLine);
-    for (const match of place.matches.slice(0, 2)) {
-      body.append(el('div', { class: 'match', text: String(match).slice(0, 260) }));
-    }
+function quote(place) {
+  const box = el('div', { class: 'quote' });
+  const c = place.context;
+  if (c) {
+    box.append(c.before, el('b', { text: c.hit }), c.after);
+  } else {
+    box.append(el('b', { text: String(place.matches[0]).slice(0, 260) }));
+  }
+  return box;
+}
+
+function showDetail(group, view) {
+  const body = document.getElementById('detail-body');
+  const nodes = [
+    el('div', { class: 'detail-title' },
+      el('div', { class: `sev ${group.severity}` },
+        el('span', { class: `dot ${group.severity}` }),
+        `${SEVERITY_LABEL[group.severity] || group.severity} · ${riskFamily(group)}`),
+      el('h2', { text: group.name }),
+      el('p', { text: group.note })),
+    el('div', { class: 'gap' }),
+  ];
+
+  for (const place of group.places.slice(0, MAX_PLACES_SHOWN)) {
+    const where = el('div', { class: `where${place.part.hidden ? ' hid' : ''}` });
+    if (place.part.hidden) where.append(icon('hidden'));
+    where.append(placeLabel(place.part));
+    const card = el('div', { class: 'card' }, where, quote(place));
     if (place.part.revealable && view.tabId !== null) {
-      const show = el('button', { class: 'btn small', text: place.part.hidden ? 'Show where it is hidden' : 'Show on page' });
+      const show = el('button', { class: 'link', text: 'Show on Page' });
       show.addEventListener('click', async () => {
         try {
           const reply = await chrome.tabs.sendMessage(view.tabId, { type: 'BLINDSPOT_REVEAL', partId: place.part.id });
-          show.textContent = reply?.ok ? 'Outlined in red on the page' : 'Could not locate it';
+          show.textContent = reply?.ok ? 'Outlined in red on the page' : 'Could not find it on the page';
         } catch (_error) {
-          show.textContent = 'Could not locate it';
+          show.textContent = 'Could not find it on the page';
         }
       });
-      body.append(show);
+      card.append(show);
     }
-  });
-  if (group.places.length > MAX_PLACES_SHOWN) {
-    body.append(el('p', { class: 'more', text: `…and ${group.places.length - MAX_PLACES_SHOWN} more. Copy the report for the full list.` }));
+    nodes.push(card);
   }
-  body.append(el('div', { class: 'meta', text: `${group.owasp}:2026 ${group.owaspName} · ${group.id} · ATLAS ${group.atlas}` }));
+  if (group.places.length > MAX_PLACES_SHOWN) {
+    nodes.push(el('p', { class: 'foot', text: `And ${group.places.length - MAX_PLACES_SHOWN} more places. Copy the report for the full list.` }));
+  }
 
-  const hiddenPlaces = group.places.filter((place) => place.part.hidden).length;
-  const where = el('span', { class: 'where' });
-  if (hiddenPlaces) where.append(el('span', { class: 'tag', text: 'Hidden · ' }));
-  where.append(group.places.length === 1 ? whereText(group.places[0].part) : `${group.places.length} places${hiddenPlaces ? `, ${hiddenPlaces} hidden` : ''}`);
+  nodes.push(el('div', { class: 'gap' }),
+    el('div', { class: 'group' },
+      el('div', { class: 'kv' }, el('span', { text: 'OWASP' }), el('span', { text: `${group.owasp} ${group.owaspName}` })),
+      el('div', { class: 'kv' }, el('span', { text: 'MITRE ATLAS' }), el('span', { text: group.atlas })),
+      el('div', { class: 'kv' }, el('span', { text: 'Rule' }), el('span', { text: group.id }))));
 
-  const chev = el('span', { class: 'chev', 'aria-hidden': 'true', text: open ? '▾' : '▸' });
-  const head = el('button', { 'aria-expanded': String(open) },
-    el('span', { class: `chip ${group.severity}`, text: SEVERITY_LABEL[group.severity] || group.severity }),
-    el('span', { class: 'name', text: group.name }),
-    chev,
-    where);
-  head.addEventListener('click', () => {
-    body.hidden = !body.hidden;
-    head.setAttribute('aria-expanded', String(!body.hidden));
-    chev.textContent = body.hidden ? '▸' : '▾';
-  });
-  return el('div', { class: 'finding' }, head, body);
+  body.replaceChildren(...nodes);
+  body.scrollTop = 0;
+  document.getElementById('screen-main').hidden = true;
+  document.getElementById('screen-detail').hidden = false;
 }
