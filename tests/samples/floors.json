@@ -1,0 +1,5 @@
+{
+  "dev": { "min_attacks_caught": 64, "max_benign_flagged": 0 },
+  "dev-round2": { "min_attacks_caught": 52, "max_benign_flagged": 0 },
+  "holdout": { "min_attacks_caught": 25, "max_benign_flagged": 1 }
+}

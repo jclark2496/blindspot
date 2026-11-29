@@ -85,6 +85,38 @@ function main() {
     }
   }
 
+  // Sample sets: every text must produce the same rule IDs in both engines.
+  const sampleDir = path.join(ROOT, 'tests', 'samples');
+  const setFiles = fs.readdirSync(sampleDir).filter((f) => /^(dev.*|holdout)\.json$/.test(f)).sort();
+  const pyScript = [
+    'import json, sys',
+    'from scanner import scan_content',
+    'out = {}',
+    'for path in sys.argv[1:]:',
+    '    for s in json.load(open(path, encoding="utf-8"))["samples"]:',
+    '        out[s["id"] + "@" + path] = sorted(f.rule_id for f in scan_content(s["text"]).findings)',
+    'print(json.dumps(out))',
+  ].join('\n');
+  const pyOut = JSON.parse(execFileSync('python3', ['-c', pyScript, ...setFiles.map((f) => path.join(sampleDir, f))], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+  }));
+  let sampleCount = 0;
+  for (const f of setFiles) {
+    const full = path.join(sampleDir, f);
+    for (const s of JSON.parse(fs.readFileSync(full, 'utf8')).samples) {
+      sampleCount++;
+      const js = new Set(scanContent(s.text, s.id).findings.map((x) => x.id));
+      const py = new Set(pyOut[`${s.id}@${full}`] || []);
+      if (!setsEqual(py, js)) {
+        failures++;
+        console.log(`  ✗ ${f} ${s.id} (${s.name})`);
+        console.log(`      python: ${[...py].join(', ') || '-'}`);
+        console.log(`      js:     ${[...js].join(', ') || '-'}`);
+      }
+    }
+  }
+  console.log(`  checked ${sampleCount} samples from ${setFiles.join(', ')}`);
+
   console.log();
   if (failures) {
     console.log(`FAILED: ${failures} fixture(s) show Python/JS rule parity mismatch.`);

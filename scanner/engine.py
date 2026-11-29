@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from .detectors import DETECTORS, OWASP_2026, normalize_text
 from .rules import RULES
 
 # Severity order for sorting (highest first)
@@ -27,6 +28,11 @@ class Finding:
     atlas_id: str
     note: str
     matches: list[str] = field(default_factory=list)
+    owasp: str = ""
+
+    @property
+    def owasp_name(self) -> str:
+        return OWASP_2026.get(self.owasp, "")
 
     def to_dict(self) -> dict:
         return {
@@ -35,6 +41,8 @@ class Finding:
             "category": self.category,
             "severity": self.severity,
             "atlas_id": self.atlas_id,
+            "owasp": self.owasp,
+            "owasp_name": self.owasp_name,
             "note": self.note,
             "matches": self.matches,
         }
@@ -103,19 +111,35 @@ def _detect_file_type(path: Optional[str], content: str) -> str:
     return "skill"
 
 
-def _apply_rule(rule: dict, content: str) -> list[str]:
+def _excerpts(pattern: re.Pattern, text: str, limit: int = 5) -> list[str]:
+    out: list[str] = []
+    for m in pattern.finditer(text):
+        if not m.group(0):
+            continue
+        excerpt = re.sub(r"\s+", " ", m.group(0)[:120]).strip()
+        if excerpt not in out:
+            out.append(excerpt)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _apply_rule(rule: dict, content: str, normalized: str) -> list[str]:
     """Return a list of match excerpts, or empty list if no match."""
     matches: list[str] = []
 
-    if rule.get("match_fn") is not None:
-        results = rule["match_fn"](content)
-        matches.extend(results or [])
+    if rule.get("detector"):
+        fn, needs_rules = DETECTORS[rule["detector"]]
+        matches.extend((fn(content, RULES) if needs_rules else fn(content)) or [])
 
-    if rule.get("pattern") is not None:
-        pattern: re.Pattern = rule["pattern"]
-        for m in pattern.finditer(content):
-            excerpt = m.group(0)[:120].replace("\n", " ")
-            matches.append(excerpt)
+    pattern = rule.get("pattern")
+    if pattern is not None:
+        matches.extend(_excerpts(pattern, content))
+        if not matches and rule.get("normalize") and normalized != content:
+            matches.extend(
+                f"{excerpt} (found after removing obfuscation)"
+                for excerpt in _excerpts(pattern, normalized)
+            )
 
     return matches
 
@@ -124,8 +148,9 @@ def scan_content(content: str, file_path: Optional[str] = None) -> ScanResult:
     file_type = _detect_file_type(file_path, content)
     result = ScanResult(file_path=file_path, file_type=file_type)
 
+    normalized = normalize_text(content)
     for rule in RULES:
-        matches = _apply_rule(rule, content)
+        matches = _apply_rule(rule, content, normalized)
         if matches:
             # Deduplicate while preserving order
             seen: set[str] = set()
@@ -142,6 +167,7 @@ def scan_content(content: str, file_path: Optional[str] = None) -> ScanResult:
                 atlas_id=rule["atlas_id"],
                 note=rule["note"],
                 matches=unique,
+                owasp=rule.get("owasp", ""),
             ))
 
     # Sort findings: highest severity first, then by rule_id
