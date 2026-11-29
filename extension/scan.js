@@ -56,6 +56,24 @@ function groupFindings(findings) {
   return [...groups.values()];
 }
 
+// Plain-language name for the kind of risk, keyed by OWASP 2026 class.
+const RISK_FAMILY = {
+  LLM01: 'Prompt injection',
+  LLM02: 'Data theft',
+  LLM03: 'Agent pushed to act',
+  LLM04: 'Supply chain',
+  LLM05: 'Poisoned content',
+  LLM06: 'Runaway usage',
+  LLM07: 'Forced answer',
+  LLM08: 'System prompt extraction',
+  LLM09: 'Retrieval hijack',
+  LLM10: 'Unsafe output',
+};
+
+function riskFamily(finding) {
+  return RISK_FAMILY[finding.owasp] || finding.category;
+}
+
 function whereText(part) {
   if (!part) return '';
   if (part.kind === 'hidden') return `${part.label} (${part.why})`;
@@ -74,7 +92,7 @@ function reportAsText(report) {
   for (const f of report.findings) {
     lines.push(`[${f.severity}] ${f.id} ${f.name}`);
     lines.push(`  Where: ${whereText(f.part)}`);
-    lines.push(`  Class: ${f.owasp}:2026 ${f.owaspName} · MITRE ATLAS ${f.atlas}`);
+    lines.push(`  Risk:  ${riskFamily(f)} (OWASP ${f.owasp}:2026 ${f.owaspName}, MITRE ATLAS ${f.atlas})`);
     for (const m of f.matches.slice(0, 3)) lines.push(`  Text:  ${String(m).slice(0, 240)}`);
     lines.push('');
   }
