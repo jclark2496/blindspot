@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Blindspot for Chrome",
-  "version": "0.1.0",
-  "description": "Locally scans the current page for static AI security indicators when you click the extension.",
-  "permissions": ["activeTab", "scripting"],
+  "version": "0.2.0",
+  "description": "Checks the current page for text written to steer AI assistants, including hidden text. Runs locally, only when you click.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -11,7 +14,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Blindspot — scan this page"
+    "default_title": "Blindspot \u2014 scan this page"
   },
   "icons": {
     "16": "icons/icon16.png",

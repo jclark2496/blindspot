@@ -15,6 +15,8 @@ Use this checklist before publishing a Blindspot release.
 - Confirm there are no host permissions, persistent content scripts, background worker, network requests, telemetry, or stored scan history.
 - Confirm page scans begin only after the user invokes the extension.
 - Verify regular-page scanning and safe errors for browser-protected pages.
+- Run `node tests/benchmark.js --check`, `node tests/extension_dom_test.js` and `node tests/extension_e2e_test.js`, and update the numbers in `docs/ACCURACY.md` and the README if they changed.
+- Load the unpacked extension in a real Chrome window, click the toolbar icon on `demo-site/hidden-note.html`, and check the popup in light and dark mode.
 - Build twice with `python3 scripts/build_extension.py` and confirm identical checksums.
 - Inspect the ZIP contents against the runtime allowlist before attaching it to a release.
 

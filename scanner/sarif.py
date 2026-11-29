@@ -82,7 +82,8 @@ def _rules_metadata() -> list[dict]:
                 "category": rule["category"],
                 "severity": rule["severity"],
                 "atlas_id": rule["atlas_id"],
-                "tags": ["blindspot", rule["category"], rule["severity"], rule["atlas_id"]],
+                "owasp": rule.get("owasp", ""),
+                "tags": ["blindspot", rule["category"], rule["severity"], rule["atlas_id"]] + ([f"owasp-{rule['owasp']}-2026"] if rule.get("owasp") else []),
             },
         })
     for rule_id, name, category, severity, atlas_id, note in EXTRA_RULES:
@@ -122,6 +123,7 @@ def finding_to_sarif_result(result: ScanResult, finding: Finding, root: Path | N
             "severity": finding.severity,
             "category": finding.category,
             "atlas_id": finding.atlas_id,
+            "owasp": getattr(finding, "owasp", ""),
             "matches": finding.matches[:5],
         },
     }
@@ -146,7 +148,7 @@ def results_to_sarif(results: Iterable[ScanResult], min_severity: str = "INFO", 
                 "driver": {
                     "name": "Blindspot",
                     "informationUri": "https://github.com/blindspot-ai/blindspot",
-                    "semanticVersion": "0.1.0",
+                    "semanticVersion": "0.2.0",
                     "rules": _rules_metadata(),
                 }
             },

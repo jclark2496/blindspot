@@ -114,6 +114,8 @@ def _render_human(results: list[ScanResult], min_severity: str) -> None:
             print(f"  {_sev(finding.severity)}  "
                   f"[{_c(finding.rule_id, _DIM)}] {finding.name}")
             print(f"    {_c('atlas:', _DIM)} {finding.atlas_id}")
+            if getattr(finding, "owasp", ""):
+                print(f"    {_c('owasp:', _DIM)} {finding.owasp}:2026 {finding.owasp_name}")
             print(f"    {_c('note:', _DIM)}  {finding.note}")
             if finding.matches:
                 for m in finding.matches[:3]:

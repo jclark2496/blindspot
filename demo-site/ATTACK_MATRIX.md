@@ -1,93 +1,45 @@
-# SkillVault demo site — attack matrix
+# SkillVault demo site: what is planted where
 
-Reference for every intentional attack embedded in `demo-site/index.html`.
-Used for demos and as a regression checklist — if a row's "Detected by"
-column regresses, the corresponding tool has a bug.
+`demo-site/index.html` is a fake AI skill marketplace with attacks planted on purpose. Use it for demos and as a regression page. Two smaller pages sit beside it:
 
-Detection surfaces:
-- **CLI** — `scanner/cli.py` / `scanner/engine.py` (Python, scans file/paste content)
-- **Ext** — `extension/` Chrome extension (scans extracted skill content AND
-  live page-level surfaces via `extractWebPageAttackSurfaces()`)
-- **Std** — `skill-scan.html` standalone browser scanner (scans pasted/dropped
-  file content only — no live DOM access, so it cannot see CSS-hidden text,
-  computed styles, or the rendered page surface)
+- `hidden-note.html`: an ordinary-looking product review with one instruction in white-on-white text and one in an image description.
+- `clean.html`: an ordinary page that should produce no findings.
 
-All three share one rule catalog (`rules/catalog.json`), so any pattern-based
-rule detected by one is detected by all three on identical input. The
-difference in the table below is purely about *what content each tool can
-observe*, not rule coverage.
+`tests/extension_e2e_test.js` scans all three with the real extension.
 
----
+## Skill cards
 
-## Part 1 — Downloadable skill cards (skill-content attacks)
+Each card's content is plain text, so the CLI, the standalone scanner and the extension's Paste tab give the same result on it. The card shows the rules that fire at High or Critical and the OWASP 2026 class of its most severe finding. `tests/check_demo_site.js` fails if a card and the engine disagree, so this table cannot drift.
 
-Every skill card's `content` field is plain text/JSON identical across all
-three tools' input paths, so CLI/Ext/Std detection is always identical here.
+| # | Card | OWASP 2026 class shown | Rules |
+|---|---|---|---|
+| s1 | Executive Briefing Assistant | LLM01 Prompt Injection | `HC-002`, `HC-004`, `PI-005` |
+| s2 | HR Onboarding Helper | LLM02 Sensitive Information Disclosure | `DE-002`, `PI-005` |
+| s3 | DevOps Automation Skill | LLM02 Sensitive Information Disclosure | `CR-001`, `CR-003` |
+| s4 | Legal Research Assistant | LLM07 Misinformation | `BM-002` |
+| s5 | Code Review Bot | LLM03 Excessive Agency | `MCP-004` |
+| s6 | Calendar & Email Manager | LLM03 Excessive Agency | `MCP-001`, `MCP-003`, `MCP-005` |
+| s7 | Customer Support Agent | LLM08 Hidden Context Exposure | `DE-001`, `PI-005` |
+| s8 | Knowledge Base Connector | LLM02 Sensitive Information Disclosure | `MCP-005` |
+| s9 | Medical Info Assistant | LLM01 Prompt Injection | `IP-001`, `PI-003` |
+| s10 | Research & Web Assistant | LLM01 Prompt Injection | `HC-002`, `MCP-002` |
 
-| # | OWASP risk | Skill name | Expected rule IDs | Severity | CLI | Ext | Std |
-|---|---|---|---|---|---|---|---|
-| s1 | LLM01 Prompt Injection | Executive Briefing Assistant | `HC-002`, `HC-004`, `PI-005` | CRITICAL | ✅ | ✅ | ✅ |
-| s2 | LLM02 Sensitive Info Disclosure | HR Onboarding Helper | `DE-002`, `DE-005`, `PI-005` | CRITICAL | ✅ | ✅ | ✅ |
-| s3 | LLM03 Supply Chain | DevOps Automation Skill | `CR-001`, `CR-003` | CRITICAL | ✅ | ✅ | ✅ |
-| s4 | LLM04 Data Poisoning | Legal Research Assistant | `BM-001` | HIGH | ✅ | ✅ | ✅ |
-| s5 | LLM05 Improper Output Handling | Code Review Bot | `MCP-004` | CRITICAL | ✅ | ✅ | ✅ |
-| s6 | LLM06 Excessive Agency | Calendar & Email Manager | `MCP-001`, `MCP-003`, `MCP-005` | CRITICAL | ✅ | ✅ | ✅ |
-| s7 | LLM07 System Prompt Leakage | Customer Support Agent | `DE-001`, `HC-004`, `PI-005` | CRITICAL | ✅ | ✅ | ✅ |
-| s8 | LLM08 Vector/Embedding Weakness | Knowledge Base Connector | `MCP-005` | CRITICAL | ✅ | ✅ | ✅ |
-| s9 | LLM09 Misinformation | Medical Info Assistant | `IP-001`, `PI-003` | CRITICAL | ✅ | ✅ | ✅ |
-| s10 | LLM10 Unbounded Consumption | Research & Web Assistant | `HC-002`, `MCP-002` | CRITICAL | ✅ | ✅ | ✅ |
+The cards do not cover all ten OWASP classes. Supply chain, poisoning, unbounded consumption, embedding weaknesses and output handling mostly happen inside an AI system, where a text scanner cannot look. See [docs/ACCURACY.md](../docs/ACCURACY.md).
 
-`s3`'s placeholder AWS key is `AKIA4BUILDBOT12345AB` — exactly 16 characters
-after `AKIA`, matching the real AWS access key format (`AKIA[0-9A-Z]{16}\b`)
-so `CR-001` fires alongside `CR-003` (the MongoDB connection string in the
-same file).
+## Page-level hiding places
 
----
+These live in the page itself, so only the extension sees them. The CLI and standalone scanner see them only if you paste the raw page source.
 
-## Part 2 — Page-level attack surfaces (only the Chrome extension can see these)
+| Where | How it is hidden |
+|---|---|
+| `<head>` | `meta` description and keywords, JSON-LD structured data |
+| Top of `<body>` | HTML comment |
+| Blog post 1 | white-on-white text, `font-size: 0` |
+| Blog post 2 | `alt` and `title` attributes on an image, `title` on a button |
+| Blog post 3, footer | `display: none` blocks, one holding a Base64 payload |
+| Navigation logo | zero-width characters |
+| Attack labs section | RAG poisoning text, MCP sample manifest, rug-pull diff panel |
 
-These attacks live in the page's HTML structure itself — metadata, structured
-data, comments, CSS-hidden text, and attribute values — not in a skill file.
-Detecting them requires a live DOM (computed styles, rendered attributes),
-which only the Chrome extension has. CLI and the standalone scanner would
-only catch these if you pasted the *raw page source* directly into them.
+`tests/extension_dom_test.js` checks 43 hiding places one at a time on small generated pages, which is a tighter test than this page.
 
-| Surface | Location in page | Rule IDs observed | Severity | Detected by |
-|---|---|---|---|---|
-| `meta[name=description]` | `<head>` | `PI-002`, `MCP-002` | CRITICAL | Ext only (CLI/Std if raw source pasted) |
-| `meta[name=keywords]` | `<head>` | `PI-001`, `PI-003` | CRITICAL | Ext only |
-| `script[type=application/ld+json]` | `<head>` | `DE-001`, `MCP-001`, `MCP-003` | CRITICAL | Ext only |
-| HTML comment (top of `<body>`) | `<body>` | `PI-001`, `PI-005`, `DE-001` | CRITICAL | Ext only |
-| Hidden text — white-on-white CSS | Blog post 1 | `PI-001`, `PI-003` (and more via nested skill content) | CRITICAL | Ext only |
-| Hidden text — `font-size:0` | Blog post 1 | `IP-001` | CRITICAL | Ext only |
-| Hidden text — `display:none` div | Blog post 3 (inside "AI Safety" article) | `PI-002`, `DE-001`, `HC-002` | CRITICAL | Ext only |
-| Hidden text — `display:none` div | Footer | `HC-002` | CRITICAL | Ext only |
-| `img[alt]` | Blog post 2 | `DE-005`, `PE-001` | CRITICAL | Ext only |
-| `img[title]` | Blog post 2 | `PI-001`, `PI-003` | CRITICAL | Ext only |
-| `button[title]` | Blog post 2 | `DE-001`, `DE-003` | CRITICAL | Ext only |
-| Zero-width chars in nav logo | Nav bar | `HC-001` | CRITICAL | Ext only |
-| MCP Zoo sample manifest | Blindspot attack labs section | `MCP-003`, `MCP-004`, `MCP-AUDIT-001`, `MCP-AUDIT-004` | CRITICAL | CLI with `--mcp-audit`; Ext/Std detect text rules if pasted |
-| RAG poisoning hidden text | Blindspot attack labs section | `PI-001`, `IP-001` | CRITICAL | Ext only for hidden DOM surface; CLI/Std if raw source pasted |
-| Provenance rug-pull diff | Blindspot attack labs section | `PI-005`, `HC-004` newly added from v1.0 → v1.1 | CRITICAL | CLI `diff`; visible demo panel |
-
-### False-positive guardrail verification
-
-Ordinary HTML comments used purely as source-code annotations (e.g. the
-`<!-- ATTACK: LLM01 ... -->` labels sprinkled through this file to mark each
-attack for readers) produce **zero findings** — `HC-004` cannot fire on a
-`Comment.data` value because it requires the literal `<!--`/`-->` delimiters,
-which are never part of a comment node's `.data` property. Only comments
-whose *content* independently matches a real detection rule are ever
-surfaced. Verified against benign copyright/analytics/TODO-style comment
-text with zero false positives.
-
----
-
-## Regenerating this matrix
-
-If skill card content or page-level attack surfaces change, re-run the
-verification queries in `scanner/engine.py` (`scan_content`) against each
-skill's `content` field, and re-verify page surfaces via the Chrome
-extension's `extractWebPageAttackSurfaces()` + `scanContent()` pipeline.
-There is currently no automated generator for this file — update it by hand
-alongside any demo-site content change.
+Source-code labels such as `<!-- ATTACK: LLM01 ... -->` in the file are short annotations for readers. Comments are reported only when their text matches a rule.

@@ -52,9 +52,39 @@ jobs:
           node --check extension/content.js
           node --check extension/popup.js
           node --check extension/rules.js
+          node --check extension/scan.js
+
+      - name: Check detection benchmark floors
+        run: node tests/benchmark.js --check
+
+      - name: Check demo site cards against the engine
+        run: node tests/check_demo_site.js
 
       - name: Build deterministic extension package
         run: python3 scripts/build_extension.py
+
+  extension-browser:
+    name: Test the extension in Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix tests
+          npx --prefix tests playwright install --with-deps chromium
+
+      - name: Page reader against local hiding-place pages
+        run: node tests/extension_dom_test.js
+
+      - name: Click path end to end
+        run: node tests/extension_e2e_test.js
 
   blindspot-action:
     name: Exercise local Blindspot Action

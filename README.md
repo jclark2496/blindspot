@@ -1,11 +1,11 @@
 <h1 id="blindspot">
   <picture>
     <source media="(max-width: 650px)" srcset="docs/readme/cover-mobile.png">
-    <img src="docs/readme/cover.png" alt="Blindspot — the Chrome extension showing two critical findings in a selected skill file">
+    <img src="docs/readme/cover.png" alt="Blindspot — the Chrome extension reporting five high-risk findings hidden in a product review page">
   </picture>
 </h1>
 
-Before you give a skill, MCP tool manifest, or web page to an agent, check it for suspicious instructions. Blindspot flags text and tool definitions for review. A clean result means the current rules found no indicators.
+Before you give a skill, MCP tool manifest, or web page to an agent, check it for text written to steer that agent. Blindspot flags instructions planted in what you can see and in what you cannot: hidden elements, comments, image descriptions, invisible characters and encoded text. A clean result means the current rules matched nothing. It is not a guarantee.
 
 **[Run your first scan](#quick-start)** · [Get the Chrome extension](https://github.com/jclark2496/blindspot/releases/latest) · [Use it in CI](#sarif-and-github-code-scanning)
 
@@ -41,14 +41,20 @@ To install the same CLI as `skill-scan` in your Python environment, run `python3
 | --- | --- | --- |
 | [Python CLI](#cli-examples) | A file or directory, two artifact versions, or a tool manifest with the optional [MCP audit](#mcp-static-audit-mode) | Terminal table, JSON, or SARIF. Apply a project policy and set the exit code for findings. |
 | [Browser scanner](skill-scan.html) | Open the HTML file locally, then drop files or paste text | Filter findings by severity and export JSON. |
-| [Chrome extension](#chrome-extension) | Click to scan the active tab, or paste text into the popup | Filter findings in the popup. Results stay local. |
+| [Chrome extension](#chrome-extension) | Click to scan the active tab, including its hidden text, or paste text into the popup | Findings grouped by rule, each marked visible or hidden, with a button that outlines the spot on the page. Results stay local. |
 | [GitHub Action](#sarif-and-github-code-scanning) | Repository files, MCP manifests, or a pull request that changes an approved artifact | Annotations, job outputs, and SARIF. Gate the change on new or worsened findings. |
 
-The shared rules flag patterns such as hidden instructions and attempts to disclose data, with MITRE ATLAS technique IDs. The project’s review taxonomy also draws on the OWASP Top 10 for LLM Applications. The [Guardian Skill](GUARDIAN_SKILL.md) provides a separate review checklist. The repository also includes labeled fixtures for checking scanner behavior.
+The 55 shared rules flag patterns such as instruction overrides, text addressed to AI readers, hidden and encoded text, requests to send data out, and risky tool definitions. Every finding carries its class from the [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/) and a MITRE ATLAS technique ID. The [Guardian Skill](GUARDIAN_SKILL.md) provides a separate review checklist.
+
+## How well it works
+
+Blindspot matches patterns, so it catches wording it knows and misses wording it does not. On a holdout set written after the rules were finished, version 0.2.0 flags 25 of 45 attack texts and 1 of 35 harmless ones; version 0.1.0 flagged 3 and 1. The extension's page reader finds a planted instruction in all 43 hiding places the tests cover and flags none of 14 ordinary pages.
+
+Prompt injection is the class it sees best. Poisoned training data, misinformation in model output, embedding weaknesses and runaway usage happen inside an AI system and are mostly out of reach for a tool that reads text. [docs/ACCURACY.md](docs/ACCURACY.md) has the full numbers, a class-by-class table, the known misses and the commands to re-run everything.
 
 ## One design decision
 
-The CLI, browser scanner, and extension all need to agree on what a rule means. The [rule catalog](rules/catalog.json) is the source of those definitions. The build generates the Python and JavaScript versions, and CI checks them for drift. The GitHub Action calls the CLI, so a project can apply the same policy locally and in pull requests.
+The CLI, browser scanner, and extension all need to agree on what a rule means. The [rule catalog](rules/catalog.json) is the source of those definitions. The build generates the Python and JavaScript rule tables, and CI runs both engines over every fixture and sample and fails if they disagree. The GitHub Action calls the CLI, so a project can apply the same policy locally and in pull requests.
 
 ## Tools in this repository
 
@@ -61,15 +67,19 @@ The CLI, browser scanner, and extension all need to agree on what a rule means. 
 
 ## Chrome extension
 
-The extension scans only after you click its toolbar icon. It injects a local extractor into the current tab, returns bounded page content to the popup, and runs the packaged rules there. It has no background service worker, persistent content script, host permission, network request, telemetry, or retained scan history.
+The extension scans only after you click its toolbar icon. It injects a local reader into the current tab, returns the page's text to the popup, and runs the packaged rules there. It has no background service worker, persistent content script, host permission, network request, telemetry, or retained scan history.
 
-[View the Chrome popup at full size](https://forkthis.ai/assets/shots/blindspot.jpg)
+It reads the visible text and the places a reader cannot see: text hidden by styling (off-screen, zero-size, transparent, same colour as the background, collapsed), HTML comments, metadata, image descriptions and other attributes, hidden form fields, templates, open shadow DOM, CSS-inserted text and same-site frames. Each finding says where it was found and whether that text is hidden. **Show where it is hidden** outlines the spot on the page.
+
+| A hidden instruction found | The spot outlined on the page |
+| --- | --- |
+| ![Blindspot popup reporting five high-risk findings, the first an instruction override in text the same colour as its background](docs/readme/popup.png) | ![The review page with a red outline around an apparently empty paragraph](docs/readme/page-reveal.png) |
 
 Install from source:
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked** and select this repository's `extension/` directory.
-3. Open a regular web page and click Blindspot to scan that tab, or use the popup's **Paste** tab.
+3. Open a regular web page and click Blindspot to scan that tab, or use the popup's **Paste text** tab. To try it, serve `demo-site/` locally and open `hidden-note.html`.
 
 Build the reviewable release ZIP:
 
@@ -84,7 +94,7 @@ Permissions are deliberately limited to:
 - `activeTab` — temporary access to the tab where the user invoked Blindspot.
 - `scripting` — inject the packaged extractor into that tab on demand.
 
-See [PRIVACY.md](PRIVACY.md) for the exact data-handling statement. Blindspot is static, pattern-based analysis: it can miss novel, obfuscated, contextual, or dynamically loaded attacks and can produce false positives. A clean result is not a guarantee of safety. Chrome-protected pages, the Chrome Web Store, and some viewer/restricted-frame content cannot be scanned; use the Paste tab when appropriate.
+See [PRIVACY.md](PRIVACY.md) for the exact data-handling statement. Blindspot is static, pattern-based analysis: it can miss novel, obfuscated, contextual, or dynamically loaded attacks and can produce false positives. A clean result is not a guarantee of safety. It cannot read text inside images, closed shadow DOM, frames from other sites, Chrome-protected pages or the Chrome Web Store; use **Paste text** when appropriate.
 
 ## CLI examples
 
@@ -248,11 +258,13 @@ Use this in CI or dependency-review workflows to catch the supply-chain case whe
 
 ## Canonical rule flow
 
-`rules/catalog.json` is the canonical rule source. Do not hand-edit generated rule files:
+`rules/catalog.json` is the canonical rule source and `rules/engine.js` is the JavaScript scan engine. Do not hand-edit generated files:
 
 - `scanner/rules.py`
 - `extension/rules.js`
-- generated rules block in `skill-scan.html`
+- the generated engine block in `skill-scan.html`
+
+The Python engine is hand-maintained in `scanner/engine.py` and `scanner/detectors.py` and must behave like `rules/engine.js`.
 
 To change rules:
 
@@ -261,9 +273,10 @@ python3 scripts/generate_rules.py
 python3 scripts/generate_rules.py --check
 python3 test_engine.py
 node tests/check_rule_parity.js
+node tests/benchmark.js --check
 ```
 
-If expected detections change, update `corpus/corpus_index.json`.
+If expected detections change, update `corpus/corpus_index.json`. Add new attack and harmless examples to `tests/samples/dev.json`; leave `tests/samples/holdout.json` alone (see [docs/ACCURACY.md](docs/ACCURACY.md)).
 
 ## Verification checklist
 
@@ -276,10 +289,20 @@ node tests/check_rule_parity.js
 python3 -m unittest discover -s tests -p 'test_*.py'
 python3 -m scanner.cli corpus/malicious/01_prompt_injection_basic.md --json --exit-code
 python3 -m scanner.cli corpus --min-severity HIGH --exit-code
+node tests/benchmark.js --check
+node tests/check_demo_site.js
 node --check extension/content.js
 node --check extension/popup.js
 node --check extension/rules.js
+node --check extension/scan.js
 python3 scripts/build_extension.py
+```
+
+The browser tests need Playwright (`npm install --prefix tests && npx --prefix tests playwright install chromium`):
+
+```bash
+node tests/extension_dom_test.js
+node tests/extension_e2e_test.js
 ```
 
 The two CLI commands with `--exit-code` are expected to exit with code `2` when findings are present.
@@ -288,7 +311,7 @@ The two CLI commands with `--exit-code` are expected to exit with code `2` when 
 
 [![Blindspot CI](https://github.com/jclark2496/blindspot/actions/workflows/blindspot.yml/badge.svg)](https://github.com/jclark2496/blindspot/actions/workflows/blindspot.yml)
 
-- CI lives in `.github/workflows/blindspot.yml` and verifies generated rules, scanner tests, CLI features, JavaScript parity, the extension privacy/permission contract, deterministic packaging, and the local composite GitHub Action.
+- CI lives in `.github/workflows/blindspot.yml` and verifies generated rules, scanner tests, CLI features, JavaScript parity, the detection benchmark floors, the extension privacy/permission contract, the extension in headless Chromium, deterministic packaging, and the local composite GitHub Action.
 - Security reporting guidance lives in `SECURITY.md`.
 - Public issue templates separate bugs from rule coverage requests.
 - Pull requests should use `.github/pull_request_template.md` and include the relevant verification commands.

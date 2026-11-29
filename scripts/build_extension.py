@@ -19,6 +19,7 @@ RUNTIME_FILES = (
     "popup.html",
     "popup.js",
     "rules.js",
+    "scan.js",
 )
 FIXED_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
