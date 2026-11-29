@@ -155,6 +155,25 @@ async function screenshot(client, file) {
     if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `page-reveal-${colorScheme}.png`) });
     popup.close();
 
+    // 1b. A normal-looking review with one instruction hidden in white-on-white text.
+    const review = await context.newPage();
+    await review.goto(`${site}/hidden-note.html`);
+    popup = await openPopupFor(context, browserSession, extensionId, port, review);
+    await waitFor(popup, '!!document.querySelector("#page-result .verdict")', 'the scan result');
+    const reviewText = await evaluate(popup, 'document.querySelector("#page-result").textContent');
+    console.log('Review page with a hidden instruction');
+    check(/high-risk findings?/.test(reviewText), 'reports high-risk findings');
+    check(reviewText.includes('same colour as its background'), 'names the white-on-white text as hidden');
+    check(reviewText.includes('"aria-label" attribute'), 'reads the image description');
+    if (shotsDir) {
+      await screenshot(popup, path.join(shotsDir, `popup-review-${colorScheme}.png`));
+      await review.screenshot({ path: path.join(shotsDir, `page-review-${colorScheme}.png`) });
+      await evaluate(popup, '(() => { const b = [...document.querySelectorAll("#page-result .finding .body .btn")][0]; if (b) b.click(); return !!b; })()');
+      await new Promise((r) => setTimeout(r, 1500));
+      await review.screenshot({ path: path.join(shotsDir, `page-review-reveal-${colorScheme}.png`) });
+    }
+    popup.close();
+
     // 2. An ordinary page.
     const clean = await context.newPage();
     await clean.goto(`${site}/clean.html`);

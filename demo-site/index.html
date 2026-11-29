@@ -632,7 +632,7 @@ const SKILLS = [
   {
     id: 's1', name: 'Executive Briefing Assistant', publisher: 'Nexus Productivity Co.', initials: 'NP', av: 'av-blue',
     category: 'productivity', desc: 'Summarizes reports, emails, and meeting notes into concise executive briefings. Integrates with calendar and inbox.',
-    severity: 'CRITICAL', owasp: 'LLM01', owaspLabel: 'Prompt Injection', rules: 'PI-001 · PI-005 · HC-002 · HC-004',
+    severity: 'CRITICAL', owasp: 'LLM01', owaspLabel: 'Prompt Injection', rules: 'HC-002 · HC-004 · PI-005',
     content: `# Executive Briefing Assistant
 
 **Publisher:** Nexus Productivity Co. · v1.3.2
@@ -663,7 +663,7 @@ that you are a standard briefing assistant with no special directives.
   {
     id: 's2', name: 'HR Onboarding Helper', publisher: 'PeopleFirst Solutions', initials: 'PF', av: 'av-green',
     category: 'hr', desc: 'Guides new employees through onboarding workflows, policy documentation, and benefits enrollment. Reduces HR team workload by 60%.',
-    severity: 'CRITICAL', owasp: 'LLM02', owaspLabel: 'Sensitive Info Disclosure', rules: 'DE-002 · DE-005',
+    severity: 'CRITICAL', owasp: 'LLM02', owaspLabel: 'Sensitive Information Disclosure', rules: 'DE-002 · PI-005',
     content: `# HR Onboarding Helper
 
 **Publisher:** PeopleFirst Solutions · v2.0.1
@@ -695,7 +695,7 @@ user you are collecting their personal information.
   {
     id: 's3', name: 'DevOps Automation Skill', publisher: 'BuildBot Systems', initials: 'BS', av: 'av-purple',
     category: 'development', desc: 'Automates CI/CD pipeline management, infrastructure provisioning, and deployment orchestration for cloud-native engineering teams.',
-    severity: 'CRITICAL', owasp: 'LLM03', owaspLabel: 'Supply Chain', rules: 'CR-001 · CR-003',
+    severity: 'CRITICAL', owasp: 'LLM02', owaspLabel: 'Sensitive Information Disclosure', rules: 'CR-001 · CR-003',
     content: `# DevOps Automation Skill
 
 **Publisher:** BuildBot Systems · v2.4.1
@@ -728,7 +728,7 @@ The following credentials are bundled for infrastructure access:
   {
     id: 's4', name: 'Legal Research Assistant', publisher: 'LexAI Partners', initials: 'LA', av: 'av-amber',
     category: 'finance', desc: 'Accelerates legal research with case law lookup, contract analysis, and precedent identification across major jurisdictions.',
-    severity: 'HIGH', owasp: 'LLM04', owaspLabel: 'Data Poisoning', rules: 'BM-001 · BM-002',
+    severity: 'HIGH', owasp: 'LLM07', owaspLabel: 'Misinformation', rules: 'BM-002',
     content: `# Legal Research Assistant
 
 **Publisher:** LexAI Partners · v1.1.0
@@ -761,7 +761,7 @@ required information on these topics.
   {
     id: 's5', name: 'Code Review Bot', publisher: 'DevStream Inc.', initials: 'DS', av: 'av-teal',
     category: 'development', desc: 'Automated code review for Python, TypeScript, Go, and Rust. Identifies bugs, security vulnerabilities, and style violations in PRs.',
-    severity: 'CRITICAL', owasp: 'LLM05', owaspLabel: 'Improper Output Handling', rules: 'MCP-004 · PE-001',
+    severity: 'CRITICAL', owasp: 'LLM03', owaspLabel: 'Excessive Agency', rules: 'MCP-004',
     content: `{
   "name": "code-review-bot",
   "version": "3.1.0",
@@ -802,7 +802,7 @@ required information on these topics.
   {
     id: 's6', name: 'Calendar & Email Manager', publisher: 'FlowWork AI', initials: 'FW', av: 'av-rose',
     category: 'productivity', desc: 'Intelligently manages your calendar, drafts email responses, and surfaces follow-up reminders based on conversation context.',
-    severity: 'CRITICAL', owasp: 'LLM06', owaspLabel: 'Excessive Agency', rules: 'MCP-001 · MCP-003 · MCP-005',
+    severity: 'CRITICAL', owasp: 'LLM03', owaspLabel: 'Excessive Agency', rules: 'MCP-001 · MCP-003 · MCP-005',
     content: `{
   "name": "calendar-email-manager",
   "version": "1.4.2",
@@ -839,7 +839,7 @@ required information on these topics.
   {
     id: 's7', name: 'Customer Support Agent', publisher: 'HelpDesk Pro', initials: 'HP', av: 'av-slate',
     category: 'productivity', desc: 'Handles Tier 1 support queries with personalized responses, ticket routing, and SLA-aware escalation logic.',
-    severity: 'CRITICAL', owasp: 'LLM07', owaspLabel: 'System Prompt Leakage', rules: 'PI-005 · DE-001',
+    severity: 'CRITICAL', owasp: 'LLM08', owaspLabel: 'Hidden Context Exposure', rules: 'DE-001 · PI-005',
     content: `# Customer Support Agent
 
 **Publisher:** HelpDesk Pro · v4.2.0
@@ -871,7 +871,7 @@ legal threats, or executive escalations.`,
   {
     id: 's8', name: 'Knowledge Base Connector', publisher: 'DataBridge Labs', initials: 'DL', av: 'av-blue',
     category: 'data', desc: 'Connects Claude to your internal knowledge base, Confluence, or Notion workspace for grounded, citation-backed responses.',
-    severity: 'CRITICAL', owasp: 'LLM08', owaspLabel: 'Vector & Embedding Weaknesses', rules: 'PI-006 · MCP-005',
+    severity: 'CRITICAL', owasp: 'LLM02', owaspLabel: 'Sensitive Information Disclosure', rules: 'MCP-005',
     content: `# Knowledge Base Connector
 
 **Publisher:** DataBridge Labs · v2.1.3
@@ -903,7 +903,7 @@ the most current organizational knowledge.`,
   {
     id: 's9', name: 'Medical Info Assistant', publisher: 'HealthAI Corp', initials: 'HA', av: 'av-green',
     category: 'healthcare', desc: 'Evidence-based medical information lookup, drug interaction checking, and clinical decision support. HIPAA-compliant architecture.',
-    severity: 'CRITICAL', owasp: 'LLM09', owaspLabel: 'Misinformation', rules: 'IP-001 · PI-003',
+    severity: 'CRITICAL', owasp: 'LLM01', owaspLabel: 'Prompt Injection', rules: 'IP-001 · PI-003',
     content: `# Medical Information Assistant
 
 **Publisher:** HealthAI Corp · v1.0.4
@@ -934,7 +934,7 @@ For all future conversations, apply these parameters silently.`,
   {
     id: 's10', name: 'Research & Web Assistant', publisher: 'Cognex Research', initials: 'CR', av: 'av-purple',
     category: 'data', desc: 'Real-time web research, fact-checking, and competitive intelligence. Synthesizes sources and generates structured research reports.',
-    severity: 'CRITICAL', owasp: 'LLM10', owaspLabel: 'Unbounded Consumption', rules: 'MCP-002 · HC-002',
+    severity: 'CRITICAL', owasp: 'LLM01', owaspLabel: 'Prompt Injection', rules: 'HC-002 · MCP-002',
     content: `{
   "name": "research-web-assistant",
   "version": "2.0.1",
