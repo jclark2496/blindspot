@@ -43,14 +43,21 @@ class ExtensionReleaseTests(unittest.TestCase):
         self.assertEqual(source.count("chrome.runtime.onMessage.addListener"), 1)
         self.assertNotIn("DOMContentLoaded", source)
 
-    def test_extracted_content_and_surface_payloads_are_bounded(self):
+    def test_extracted_content_payloads_are_bounded(self):
         source = (EXTENSION / "content.js").read_text(encoding="utf-8")
-        self.assertIn("const MAX_CONTENT_CHARS = 80000", source)
-        self.assertIn("const MAX_ATTACK_SURFACES = 100", source)
-        self.assertIn("selection.slice(0, MAX_CONTENT_CHARS)", source)
-        self.assertIn("join('\\n').slice(0, MAX_CONTENT_CHARS)", source)
-        self.assertIn("editor.textContent.slice(0, MAX_CONTENT_CHARS)", source)
-        self.assertIn("surfaces.length < MAX_ATTACK_SURFACES", source)
+        self.assertIn("const MAX_VISIBLE_CHARS = 400000", source)
+        self.assertIn("const MAX_PART_CHARS = 20000", source)
+        self.assertIn("const MAX_HIDDEN_CHARS = 300000", source)
+        self.assertIn("const MAX_PARTS = 3000", source)
+        self.assertIn("parts.length >= MAX_PARTS", source)
+        self.assertIn("hiddenChars >= MAX_HIDDEN_CHARS", source)
+        self.assertIn("{ max: MAX_VISIBLE_CHARS }", source)
+
+    def test_popup_builds_results_without_inner_html(self):
+        for name in ("popup.js", "scan.js", "content.js"):
+            source = (EXTENSION / name).read_text(encoding="utf-8")
+            self.assertNotIn("innerHTML", source, name)
+            self.assertNotIn("insertAdjacentHTML", source, name)
 
     def test_popup_scans_only_the_active_tab_and_handles_restricted_pages(self):
         source = (EXTENSION / "popup.js").read_text(encoding="utf-8")

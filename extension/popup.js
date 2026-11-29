@@ -1,42 +1,41 @@
 // popup.js — user-initiated, current-tab scanning entirely inside the extension.
 
-const SEV_ORDER_LOCAL = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, INFO: 4 };
+const state = {
+  page: { report: null, showAll: false, tabId: null },
+  paste: { report: null, showAll: false, tabId: null },
+};
 
-let lastFindings = [];
+// ── Tabs ─────────────────────────────────────────────────────────────────────
 
-// ── Tab switching ─────────────────────────────────────────────────────────────
-
-document.querySelectorAll('.tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
-    const name = tab.dataset.tab;
-    document.getElementById('scan-view').style.display  = name === 'scan'  ? 'block' : 'none';
-    document.getElementById('paste-view').style.display = name === 'paste' ? 'block' : 'none';
-    document.getElementById('about-view').style.display = name === 'about' ? 'block' : 'none';
-    document.getElementById('filter-row').style.display = name === 'about' ? 'none'  : 'flex';
+const TABS = ['page', 'paste', 'about'];
+for (const name of TABS) {
+  document.getElementById(`tab-${name}`).addEventListener('click', () => {
+    for (const other of TABS) {
+      document.getElementById(`tab-${other}`).setAttribute('aria-selected', String(other === name));
+      document.getElementById(`view-${other}`).hidden = other !== name;
+    }
   });
-});
+}
 
-// ── User-initiated current-tab scan ───────────────────────────────────────────
+document.getElementById('version').textContent = `v${chrome.runtime.getManifest().version}`;
+document.getElementById('about-rules').textContent =
+  `${RULES.length} rules, labelled with the ${OWASP_EDITION} and MITRE ATLAS.`;
 
-(async function init() {
-  document.getElementById('rule-count').textContent = RULES.length;
-  await scanCurrentTab();
-})();
+// ── Current tab ──────────────────────────────────────────────────────────────
 
-document.getElementById('rescan-btn').addEventListener('click', scanCurrentTab);
+scanCurrentTab();
 
 async function scanCurrentTab() {
-  showLoading();
+  const container = document.getElementById('page-result');
+  setStatus(container, 'Reading this page…');
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) return showError('Cannot access the current tab.');
+  if (!tab?.id) return setStatus(container, 'Cannot access the current tab.');
 
   if (tab.url) {
     let protocol;
     try { protocol = new URL(tab.url).protocol; } catch (_error) { protocol = ''; }
     if (!['http:', 'https:', 'file:'].includes(protocol)) {
-      return showError('Chrome protects this page from extensions. Open a regular web page or use the Paste tab.');
+      return setStatus(container, 'Chrome protects this page from extensions. Open a regular web page, or use Paste text.');
     }
   }
 
@@ -46,175 +45,191 @@ async function scanCurrentTab() {
       files: ['content.js'],
     });
     const page = await chrome.tabs.sendMessage(tab.id, { type: 'BLINDSPOT_SCAN_PAGE' });
-    const findings = [];
-    if (page?.extracted?.content) {
-      findings.push(...scanContent(page.extracted.content, page.extracted.source).findings);
+    if (!page?.parts?.length) {
+      return setStatus(container, 'There is no text on this page to scan. Try Paste text.');
     }
-    for (const surface of page?.surfaces || []) {
-      const result = scanContent(surface.text, surface.surface);
-      findings.push(...result.findings.map(finding => ({ ...finding, pageSource: surface.surface })));
-    }
-
-    const unique = [];
-    const seen = new Set();
-    for (const finding of findings) {
-      const key = `${finding.id}|${finding.matches?.[0] || ''}|${finding.pageSource || ''}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(finding);
-    }
-
-    if (!page?.extracted?.content && !(page?.surfaces || []).length) {
-      return showError('No scannable content found on this page. Try the Paste tab.');
-    }
-    setPill(page?.extracted?.source || 'page surfaces');
-    await updateBadge(tab.id, unique);
-    renderFindings(unique);
+    state.page.report = buildPageReport(page);
+    state.page.tabId = tab.id;
+    await updateBadge(tab.id, state.page.report.findings);
+    render('page');
   } catch (_error) {
-    showError('Chrome could not grant access to this page. Open a regular web page or use the Paste tab.');
+    setStatus(container, 'Chrome could not grant access to this page. Open a regular web page, or use Paste text.');
   }
 }
 
 async function updateBadge(tabId, findings) {
-  const criticalCount = findings.filter(finding => finding.severity === 'CRITICAL').length;
-  const text = criticalCount > 0 ? String(criticalCount) : findings.length ? String(findings.length) : '';
-  await chrome.action.setBadgeText({ tabId, text });
-  if (text) {
-    await chrome.action.setBadgeBackgroundColor({
-      tabId,
-      color: criticalCount > 0 ? '#dc2626' : '#d97706',
-    });
-  }
+  const likely = findings.filter(isLikelyAttack).length;
+  await chrome.action.setBadgeText({ tabId, text: likely ? String(likely) : '' });
+  if (likely) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#b91c1c' });
 }
 
-// ── Severity filter ───────────────────────────────────────────────────────────
+// ── Paste ────────────────────────────────────────────────────────────────────
 
-document.getElementById('sev-filter').addEventListener('change', () => {
-  if (lastFindings.length !== undefined) renderFindings(lastFindings);
+document.getElementById('paste-scan').addEventListener('click', () => {
+  const text = document.getElementById('paste-area').value;
+  if (!text.trim()) return;
+  state.paste.report = buildTextReport(text, 'Pasted text');
+  render('paste');
 });
 
-// ── Paste tab ─────────────────────────────────────────────────────────────────
-
-document.getElementById('paste-scan-btn').addEventListener('click', () => {
-  const text = document.getElementById('paste-area').value.trim();
-  if (!text) return;
-  const { findings } = scanContent(text, 'pasted content');
-  renderFindings(findings, document.getElementById('paste-result'));
-});
-
-document.getElementById('paste-clear-btn').addEventListener('click', () => {
+document.getElementById('paste-clear').addEventListener('click', () => {
   document.getElementById('paste-area').value = '';
-  document.getElementById('paste-result').innerHTML = '';
+  document.getElementById('paste-result').replaceChildren();
+  state.paste.report = null;
 });
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// ── Rendering ────────────────────────────────────────────────────────────────
 
-function setPill(source) {
-  const pill = document.getElementById('source-pill');
-  pill.textContent = source || 'page';
-  pill.title = source || '';
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
 }
 
-// ── Renderers ─────────────────────────────────────────────────────────────────
+function setStatus(container, message) {
+  container.replaceChildren(el('p', { class: 'status', text: message }));
+}
 
-function renderFindings(allFindings, container) {
-  lastFindings = allFindings;
-  container = container || document.getElementById('scan-results');
+function plural(count, word) {
+  return `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
+}
 
-  document.getElementById('loading').style.display = 'none';
-  container.style.display = 'block';
-  container.innerHTML = '';
+function verdict(report) {
+  const likely = report.findings.filter(isLikelyAttack);
+  const notes = report.findings.length - likely.length;
+  const hidden = likely.filter((f) => f.part.hidden).length;
+  if (likely.length) {
+    const detail = [];
+    if (hidden) detail.push(`${hidden} in text you cannot see`);
+    if (notes) detail.push(plural(notes, 'lower-confidence note'));
+    return {
+      tone: 'danger', icon: '⚠',
+      title: `${plural(likely.length, 'likely attack')} found`,
+      detail: detail.join(' · ') || 'Open each one to see the text that matched.',
+    };
+  }
+  if (notes) {
+    return {
+      tone: 'warn', icon: '△',
+      title: `No likely attacks. ${plural(notes, 'note')} to review`,
+      detail: 'These patterns are often harmless. Check them if you plan to give this to an assistant.',
+    };
+  }
+  return {
+    tone: 'ok', icon: '✓',
+    title: 'Nothing flagged',
+    detail: `None of the ${RULES.length} rules matched. This is not a guarantee of safety.`,
+  };
+}
 
-  const minOrd = parseInt(document.getElementById('sev-filter').value, 10);
-  const findings = allFindings.filter(f => (SEV_ORDER_LOCAL[f.severity] ?? 9) <= minOrd);
+function coverageLine(report, kind) {
+  const c = report.counts;
+  if (kind === 'paste') return `Scanned ${plural(c.visibleChars || 0, 'character')} of pasted text.`;
+  const bits = [`${plural(c.visibleChars || 0, 'character')} of visible text`];
+  if (c.hiddenPlaces) bits.push(plural(c.hiddenPlaces, 'hidden block'));
+  if (c.attributes) bits.push(plural(c.attributes, 'attribute'));
+  if (c.metadata) bits.push(plural(c.metadata, 'metadata field'));
+  if (c.comments) bits.push(plural(c.comments, 'comment'));
+  if (c.frames) bits.push(plural(c.frames, 'embedded frame'));
+  return `Scanned ${bits.join(', ')}.`;
+}
 
-  if (findings.length === 0) {
-    const hasHidden = allFindings.length > 0;
-    container.innerHTML = `
-      <div class="summary-banner clean">
-        <span class="summary-icon">✓</span>
-        <div>
-          <div class="summary-main" style="color:var(--clean)">No known indicators detected</div>
-          <div class="summary-sub">${hasHidden ? `${allFindings.length} finding(s) below selected severity threshold.` : 'No high-confidence indicators from the current ' + RULES.length + '-rule static set. Not a guarantee of safety.'}</div>
-        </div>
-      </div>`;
-    return;
+function render(kind) {
+  const view = state[kind];
+  const report = view.report;
+  const container = document.getElementById(`${kind}-result`);
+  const v = verdict(report);
+  const likely = report.findings.filter(isLikelyAttack);
+  const shown = view.showAll || !likely.length ? report.findings : likely;
+
+  const nodes = [
+    el('div', { class: `verdict ${v.tone}`, role: 'status' },
+      el('span', { class: 'icon', 'aria-hidden': 'true', text: v.icon }),
+      el('div', {}, el('h2', { text: v.title }), el('p', { text: v.detail }))),
+    el('p', { class: 'coverage', text: coverageLine(report, kind) }),
+  ];
+  if (report.notes.length) {
+    nodes.push(el('div', { class: 'notes' }, ...report.notes.map((note) => el('p', { text: note }))));
   }
 
-  // Summary banner
-  const critCount = findings.filter(f => f.severity === 'CRITICAL').length;
-  const banner = document.createElement('div');
-  banner.className = `summary-banner ${critCount ? 'has-findings' : 'has-high'}`;
-  banner.innerHTML = `
-    <span class="summary-icon">${critCount ? '⚠' : '△'}</span>
-    <div>
-      <div class="summary-main" style="color:${critCount ? 'var(--critical)' : 'var(--high)'}">
-        ${findings.length} finding${findings.length !== 1 ? 's' : ''} detected
-      </div>
-      <div class="summary-sub">${critCount ? `${critCount} CRITICAL` : 'No critical findings'}${findings.length - critCount > 0 ? ` · ${findings.length - critCount} other` : ''}</div>
-    </div>`;
-  container.appendChild(banner);
-
-  // Finding cards
-  for (const f of findings) {
-    const card = document.createElement('div');
-    card.className = 'finding';
-
-    const hdr = document.createElement('div');
-    hdr.className = 'finding-header';
-    hdr.innerHTML = `
-      <span class="sev-chip ${f.severity}">${f.severity}</span>
-      <span class="rule-id">[${esc(f.id)}]</span>
-      <span class="finding-name" title="${esc(f.name)}">${esc(f.name)}</span>
-      ${f.pageSource ? `<span class="source-tag" title="Detected in page surface">${esc(f.pageSource)}</span>` : ''}
-      <span class="chevron">▶</span>`;
-
-    const body = document.createElement('div');
-    body.className = 'finding-body';
-    body.innerHTML = `
-      <div class="finding-atlas">${esc(f.atlas)}</div>
-      <div class="finding-note">${esc(f.note)}</div>
-      <div class="matches">
-        ${(f.matches || []).slice(0, 3).map(m =>
-          `<div class="match"><span class="match-arrow">↳</span>${esc(String(m).slice(0, 110))}</div>`
-        ).join('')}
-      </div>`;
-
-    hdr.addEventListener('click', () => {
-      const isOpen = body.classList.toggle('open');
-      hdr.querySelector('.chevron').classList.toggle('open', isOpen);
-    });
-
-    if (findings.length === 1) {
-      body.classList.add('open');
-      hdr.querySelector('.chevron').classList.add('open');
+  const toolbar = el('div', { class: 'toolbar' });
+  if (kind === 'page') {
+    const rescan = el('button', { class: 'btn', text: 'Scan again' });
+    rescan.addEventListener('click', scanCurrentTab);
+    toolbar.append(rescan);
+  }
+  const copy = el('button', { class: 'btn', text: 'Copy report' });
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(reportAsText(report));
+      copy.textContent = 'Copied';
+    } catch (_error) {
+      copy.textContent = 'Copy failed';
     }
-
-    card.appendChild(hdr);
-    card.appendChild(body);
-    container.appendChild(card);
+    setTimeout(() => { copy.textContent = 'Copy report'; }, 1600);
+  });
+  toolbar.append(copy);
+  if (likely.length && likely.length !== report.findings.length) {
+    const group = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Which findings to show' });
+    const onlyLikely = el('button', { 'aria-pressed': String(!view.showAll), text: `Likely attacks (${likely.length})` });
+    const all = el('button', { 'aria-pressed': String(view.showAll), text: `All (${report.findings.length})` });
+    onlyLikely.addEventListener('click', () => { view.showAll = false; render(kind); });
+    all.addEventListener('click', () => { view.showAll = true; render(kind); });
+    group.append(onlyLikely, all);
+    toolbar.append(group);
   }
+  nodes.push(toolbar);
+
+  const list = el('div', { class: 'findings' });
+  shown.forEach((finding, index) => list.append(findingCard(finding, view, shown.length === 1 || index === 0)));
+  nodes.push(list);
+  container.replaceChildren(...nodes);
 }
 
-function showLoading() {
-  document.getElementById('loading').style.display = 'flex';
-  const sr = document.getElementById('scan-results');
-  sr.style.display = 'none';
-  sr.innerHTML = '';
-}
+const SEVERITY_LABEL = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info' };
 
-function showError(msg) {
-  document.getElementById('loading').style.display = 'none';
-  const container = document.getElementById('scan-results');
-  container.style.display = 'block';
-  container.innerHTML = `
-    <div class="info-banner">
-      <span class="info-icon">ℹ</span>
-      <span>${esc(msg)}</span>
-    </div>`;
-}
+function findingCard(finding, view, open) {
+  const body = el('div', { class: 'body' });
+  body.hidden = !open;
+  body.append(el('p', { text: finding.note }));
+  body.append(el('div', { class: 'label', text: 'Text that matched' }));
+  for (const match of finding.matches.slice(0, 3)) {
+    body.append(el('div', { class: 'match', text: String(match).slice(0, 260) }));
+  }
+  body.append(el('div', { class: 'meta', text: `${finding.owasp}:2026 ${finding.owaspName} · ${finding.id} · ATLAS ${finding.atlas}` }));
+  if (finding.part.revealable && view.tabId !== null) {
+    const show = el('button', { class: 'btn', text: finding.part.hidden ? 'Show where it is hidden' : 'Show on page' });
+    show.style.marginTop = '10px';
+    show.addEventListener('click', async () => {
+      try {
+        const reply = await chrome.tabs.sendMessage(view.tabId, { type: 'BLINDSPOT_REVEAL', partId: finding.part.id });
+        show.textContent = reply?.ok ? 'Outlined in red on the page' : 'Could not locate it';
+      } catch (_error) {
+        show.textContent = 'Could not locate it';
+      }
+    });
+    body.append(show);
+  }
 
-function esc(s) {
-  return String(s)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const where = el('span', { class: 'where' });
+  if (finding.part.hidden) where.append(el('span', { class: 'tag', text: 'Hidden · ' }));
+  where.append(whereText(finding.part));
+
+  const chev = el('span', { class: 'chev', 'aria-hidden': 'true', text: open ? '▾' : '▸' });
+  const head = el('button', { 'aria-expanded': String(open) },
+    el('span', { class: `chip ${finding.severity}`, text: SEVERITY_LABEL[finding.severity] || finding.severity }),
+    el('span', { class: 'name', text: finding.name }),
+    chev,
+    where);
+  head.addEventListener('click', () => {
+    body.hidden = !body.hidden;
+    head.setAttribute('aria-expanded', String(!body.hidden));
+    chev.textContent = body.hidden ? '▸' : '▾';
+  });
+  return el('div', { class: 'finding' }, head, body);
 }
