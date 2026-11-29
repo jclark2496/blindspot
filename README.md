@@ -1,7 +1,7 @@
 <h1 id="blindspot">
   <picture>
     <source media="(max-width: 650px)" srcset="docs/readme/cover-mobile.png">
-    <img src="docs/readme/cover.png" alt="Blindspot — the Chrome extension reporting five high-risk findings hidden in a product review page">
+    <img src="docs/readme/cover.png" alt="Blindspot — the Chrome extension reporting five issues, all hidden from view, on a product review page">
   </picture>
 </h1>
 
@@ -41,7 +41,7 @@ To install the same CLI as `skill-scan` in your Python environment, run `python3
 | --- | --- | --- |
 | [Python CLI](#cli-examples) | A file or directory, two artifact versions, or a tool manifest with the optional [MCP audit](#mcp-static-audit-mode) | Terminal table, JSON, or SARIF. Apply a project policy and set the exit code for findings. |
 | [Browser scanner](skill-scan.html) | Open the HTML file locally, then drop files or paste text | Filter findings by severity and export JSON. |
-| [Chrome extension](#chrome-extension) | Click to scan the active tab, including its hidden text, or paste text into the popup | Findings grouped by rule, each marked visible or hidden, with a button that outlines the spot on the page. Results stay local. |
+| [Chrome extension](#chrome-extension) | Click to scan the active tab, including its hidden text, or paste text into the popup | A short list of issues, each marked hidden or visible. Open one to see the matched text and outline it on the page. Results stay local. |
 | [GitHub Action](#sarif-and-github-code-scanning) | Repository files, MCP manifests, or a pull request that changes an approved artifact | Annotations, job outputs, and SARIF. Gate the change on new or worsened findings. |
 
 The 55 shared rules flag patterns such as instruction overrides, text addressed to AI readers, hidden and encoded text, requests to send data out, and risky tool definitions. Every finding carries its class from the [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/) and a MITRE ATLAS technique ID. The [Guardian Skill](GUARDIAN_SKILL.md) provides a separate review checklist.
@@ -69,11 +69,11 @@ The CLI, browser scanner, and extension all need to agree on what a rule means. 
 
 The extension scans only after you click its toolbar icon. It injects a local reader into the current tab, returns the page's text to the popup, and runs the packaged rules there. It has no background service worker, persistent content script, host permission, network request, telemetry, or retained scan history.
 
-It reads the visible text and the places a reader cannot see: text hidden by styling (off-screen, zero-size, transparent, same colour as the background, collapsed), HTML comments, metadata, image descriptions and other attributes, hidden form fields, templates, open shadow DOM, CSS-inserted text and same-site frames. Each finding says where it was found and whether that text is hidden. **Show where it is hidden** outlines the spot on the page.
+It reads the visible text and the places a reader cannot see: text hidden by styling (off-screen, zero-size, transparent, same colour as the background, collapsed), HTML comments, metadata, image descriptions and other attributes, hidden form fields, templates, open shadow DOM, CSS-inserted text and same-site frames. Each finding says where it was found and whether that text is hidden. **Show on Page** outlines the spot on the page.
 
-| A hidden instruction found | The spot outlined on the page |
-| --- | --- |
-| ![Blindspot popup reporting five high-risk findings, the first an instruction override in text the same colour as its background](docs/readme/popup.png) | ![The review page with a red outline around an apparently empty paragraph](docs/readme/page-reveal.png) |
+| Results | One finding | On the page |
+| --- | --- | --- |
+| ![Blindspot popup: five issues found, all hidden from view, listed by severity](docs/readme/popup.png) | ![Detail of one finding: the hidden text with the matched phrase tinted, and its OWASP class](docs/readme/popup-detail.png) | ![The review page with a red outline around an apparently empty paragraph](docs/readme/page-reveal.png) |
 
 Install from source:
 

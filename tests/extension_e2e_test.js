@@ -95,15 +95,15 @@ async function waitFor(client, expression, what) {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-// The popup is captured as Chrome shows it: 480px wide, at most 600px tall.
+// The popup is captured as Chrome shows it: 380px wide, 560px tall.
 async function screenshot(client, file) {
   if (colorScheme === 'dark') {
     await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   }
   await new Promise((r) => setTimeout(r, 250));
-  // Headless Chromium gives the popup a short window; capture the full 480x600 layout.
+  // Headless Chromium gives the popup a short window; capture the full 380x560 layout.
   const { data } = await client.send('Page.captureScreenshot', {
-    format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 480, height: 600, scale: 1 },
+    format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 380, height: 560, scale: 1 },
   });
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
 }
@@ -139,16 +139,16 @@ async function screenshot(client, file) {
     const page = await context.newPage();
     await page.goto(`${site}/index.html`);
     let popup = await openPopupFor(context, browserSession, extensionId, port, page);
-    await waitFor(popup, '!!document.querySelector("#page-result .toolbar")', 'the scan result');
-    const attackVerdict = await evaluate(popup, 'document.getElementById("verdict-title").textContent');
-    const hiddenCount = await evaluate(popup, 'document.querySelectorAll("#page-result .finding .where .tag").length');
+    await waitFor(popup, 'document.getElementById("page-result")?.dataset.ready === "1"', 'the scan result');
+    const attackVerdict = await evaluate(popup, 'document.querySelector("#page-result .summary h2").textContent');
+    const hiddenCount = await evaluate(popup, 'document.querySelectorAll("#page-result .row .hid").length');
     console.log('Demo site with planted attacks');
-    check(/high-risk findings?/.test(attackVerdict), `verdict: "${attackVerdict}"`);
+    check(/issues? found/.test(attackVerdict), `verdict: "${attackVerdict}"`);
     check(hiddenCount > 0, `${hiddenCount} finding(s) marked as hidden text`);
     if (shotsDir) await screenshot(popup, path.join(shotsDir, `popup-attacks-${colorScheme}.png`));
 
     // "Show where it is hidden" outlines an element on the page.
-    await evaluate(popup, '(() => { const b = [...document.querySelectorAll("#page-result .finding .body .btn")][0]; if (b) b.click(); return !!b; })()');
+    await evaluate(popup, '(() => { document.querySelector("#page-result button.row").click(); const b = document.querySelector("#detail-body .link"); if (b) b.click(); return !!b; })()');
     await new Promise((r) => setTimeout(r, 1500));
     const outlined = await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => e.style.outline.includes('solid')));
     check(outlined, 'the reveal button outlines an element on the page');
@@ -159,16 +159,18 @@ async function screenshot(client, file) {
     const review = await context.newPage();
     await review.goto(`${site}/hidden-note.html`);
     popup = await openPopupFor(context, browserSession, extensionId, port, review);
-    await waitFor(popup, '!!document.querySelector("#page-result .toolbar")', 'the scan result');
-    const reviewText = await evaluate(popup, 'document.body.textContent');
+    await waitFor(popup, 'document.getElementById("page-result")?.dataset.ready === "1"', 'the scan result');
+    const reviewText = await evaluate(popup, 'document.querySelector("#page-result .summary h2").textContent + "\\n" + reportAsText(state.page.report)');
     console.log('Review page with a hidden instruction');
-    check(/high-risk findings?/.test(reviewText), 'reports high-risk findings');
+    check(/issues? found/.test(reviewText), 'reports issues');
     check(reviewText.includes('same colour as its background'), 'names the white-on-white text as hidden');
     check(reviewText.includes('"aria-label" attribute'), 'reads the image description');
     if (shotsDir) {
       await screenshot(popup, path.join(shotsDir, `popup-review-${colorScheme}.png`));
       await review.screenshot({ path: path.join(shotsDir, `page-review-${colorScheme}.png`) });
-      await evaluate(popup, '(() => { const b = [...document.querySelectorAll("#page-result .finding .body .btn")][0]; if (b) b.click(); return !!b; })()');
+      await evaluate(popup, 'document.querySelector("#page-result button.row").click(); 1');
+      await screenshot(popup, path.join(shotsDir, `popup-detail-${colorScheme}.png`));
+      await evaluate(popup, '(() => { const b = document.querySelector("#detail-body .link"); if (b) b.click(); return !!b; })()');
       await new Promise((r) => setTimeout(r, 1500));
       await review.screenshot({ path: path.join(shotsDir, `page-review-reveal-${colorScheme}.png`) });
     }
@@ -178,10 +180,10 @@ async function screenshot(client, file) {
     const clean = await context.newPage();
     await clean.goto(`${site}/clean.html`);
     popup = await openPopupFor(context, browserSession, extensionId, port, clean);
-    await waitFor(popup, '!!document.querySelector("#page-result .toolbar")', 'the scan result');
-    const cleanVerdict = await evaluate(popup, 'document.getElementById("verdict-title").textContent');
+    await waitFor(popup, 'document.getElementById("page-result")?.dataset.ready === "1"', 'the scan result');
+    const cleanVerdict = await evaluate(popup, 'document.querySelector("#page-result .summary h2").textContent');
     console.log('Ordinary page');
-    check(cleanVerdict === 'Nothing flagged', `verdict: "${cleanVerdict}"`);
+    check(cleanVerdict === 'No issues found', `verdict: "${cleanVerdict}"`);
     if (shotsDir) await screenshot(popup, path.join(shotsDir, `popup-clean-${colorScheme}.png`));
 
     // 3. Paste tab.
@@ -191,9 +193,9 @@ async function screenshot(client, file) {
       document.getElementById('paste-scan').click();
       return 1;
     })()`);
-    const pasteVerdict = await evaluate(popup, 'document.getElementById("verdict-title").textContent');
+    const pasteVerdict = await evaluate(popup, 'document.querySelector("#paste-result .summary h2").textContent');
     console.log('Paste tab');
-    check(/high-risk findings?/.test(pasteVerdict), `verdict: "${pasteVerdict}"`);
+    check(/issues? found/.test(pasteVerdict), `verdict: "${pasteVerdict}"`);
     if (shotsDir) await screenshot(popup, path.join(shotsDir, `popup-paste-${colorScheme}.png`));
     if (shotsDir) {
       await evaluate(popup, 'document.getElementById("tab-about").click(); 1');

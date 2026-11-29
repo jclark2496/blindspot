@@ -4,225 +4,209 @@
 <meta charset="UTF-8">
 <title>Blindspot</title>
 <style>
-  /* Blindspot popup.
-     Idea: an inspection lamp. The page is the "lightbox" surface; whatever was hidden
-     from the reader is shown the way invisible ink shows under UV: lavender on deep violet.
-     Text the reader could see is marked with highlighter yellow. Everything else stays quiet. */
+  /* Blindspot popup. Quiet system look: grouped lists, hairlines, regular weights.
+     Colour carries meaning only: red/orange/green for status, blue for actions,
+     indigo for anything that was hidden from the reader. */
   :root {
     color-scheme: light dark;
-    --ink: #0f1b2d;          /* deep navy: masthead, primary text */
-    --lightbox: #edf1f4;     /* cool pale surface */
-    --paper: #ffffff;
-    --line: #cdd6de;
-    --text: #0f1b2d;
-    --muted: #46566a;
-    --marker: #ffd43b;       /* highlighter: visible evidence, primary action */
-    --marker-ink: #2b2200;
-    --uv: #6c4dff;           /* UV violet: anything hidden */
-    --uv-deep: #1a1340;
-    --uv-glow: #ddd5ff;
-    --alarm: #c8322b;
-    --amber: #a76400;
-    --calm: #1f7a4d;
-    --mast-text: #ffffff;
-    --mast-muted: #b7c4d4;
-    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    --bg: #f5f5f7; --group: #ffffff; --hair: rgba(60,60,67,.14);
+    --label: #1d1d1f; --second: #6e6e73; --third: #a1a1a6;
+    --blue: #0071e3; --red: #ff3b30; --orange: #ff9500; --green: #34c759; --indigo: #5856d6;
+    --red-fill: rgba(255,59,48,.12); --orange-fill: rgba(255,149,0,.14); --green-fill: rgba(52,199,89,.14);
+    --fill: rgba(118,118,128,.12); --seg: #ffffff; --quote: #f5f5f7;
+    --indigo-fill: rgba(88,86,214,.12); --blue-text: #ffffff;
+    --mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --ink: #060d18;
-      --lightbox: #0f1826;
-      --paper: #16202f;
-      --line: #2b3a4f;
-      --text: #eef2f6;
-      --muted: #a9b6c6;
-      --uv: #a593ff;
-      --uv-deep: #150f38;
-      --alarm: #ff8a80;
-      --amber: #ffc46b;
-      --calm: #6fd9a2;
+      --bg: #1c1c1e; --group: #2c2c2e; --hair: rgba(84,84,88,.6);
+      --label: #f5f5f7; --second: #98989d; --third: #636366;
+      --blue: #0a84ff; --red: #ff453a; --orange: #ff9f0a; --green: #30d158; --indigo: #7d7aff;
+      --red-fill: rgba(255,69,58,.18); --orange-fill: rgba(255,159,10,.18); --green-fill: rgba(48,209,88,.18);
+      --fill: rgba(118,118,128,.24); --seg: #636366; --quote: #1c1c1e;
+      --indigo-fill: rgba(125,122,255,.2);
     }
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { font-size: 15px; }
   body {
-    width: 480px;
-    height: 600px; /* Chrome's maximum popup height; a fixed size avoids resize flicker */
-    background: var(--lightbox);
-    color: var(--text);
-    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 1rem;
-    line-height: 1.45;
+    width: 380px;
+    height: 560px;
+    background: var(--bg);
+    color: var(--label);
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.38;
+    letter-spacing: -.005em;
+    -webkit-font-smoothing: antialiased;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  button, textarea { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--marker); outline-offset: 2px; }
+  button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
   [hidden] { display: none !important; }
+  svg.sym { display: block; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* ── Masthead: name, tabs and the verdict live in one dark band ── */
-  .mast { background: var(--ink); color: var(--mast-text); flex-shrink: 0; }
-  .mast-top { display: flex; align-items: center; gap: 10px; padding: 12px 18px 0; }
-  .mast-top img { width: 24px; height: 24px; border-radius: 6px; }
-  .mast-top h1 { font-size: 1.13rem; font-weight: 700; letter-spacing: -.01em; }
-  .tabs { margin-left: auto; display: flex; gap: 2px; }
-  .tab {
-    padding: 6px 11px; background: none; border: 0; border-radius: 999px;
-    font-size: .93rem; font-weight: 600; color: var(--mast-muted);
-  }
-  .tab[aria-selected="true"] { background: var(--mast-text); color: #0f1b2d; }
+  /* ── Top bar ── */
+  .bar { display: flex; align-items: center; padding: 12px 14px 10px 16px; gap: 4px; min-height: 50px; flex-shrink: 0; }
+  .bar .title { font-size: 15px; font-weight: 600; letter-spacing: -.015em; }
+  .bar .spacer { flex: 1; }
+  .icon-btn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--second); }
+  .icon-btn:hover { background: var(--fill); }
+  .icon-btn svg { width: 16px; height: 16px; stroke-width: 1.4; }
+  .back { display: flex; align-items: center; gap: 2px; color: var(--blue); font-size: 14px; margin-left: -6px; padding: 4px 6px 4px 0; }
+  .back svg { width: 18px; height: 18px; stroke-width: 1.9; }
 
-  .verdict { display: flex; gap: 14px; align-items: stretch; padding: 16px 18px 18px; }
-  .verdict .bar { width: 8px; border-radius: 4px; background: var(--mast-muted); flex-shrink: 0; }
-  .verdict.danger .bar { background: #ff5a4f; }
-  .verdict.warn .bar { background: var(--marker); }
-  .verdict.ok .bar { background: #3ecf8e; }
-  .verdict h2 { font-size: 1.6rem; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; }
-  .verdict p { color: var(--mast-muted); margin-top: 5px; font-size: 1rem; }
-  .verdict p .uv { color: var(--uv-glow); font-weight: 650; }
+  .seg { margin: 0 16px; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fill); border-radius: 8px; padding: 2px; flex-shrink: 0; }
+  .seg button { text-align: center; font-size: 13px; padding: 4px 0; border-radius: 6px; }
+  .seg button[aria-selected="true"] { background: var(--seg); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
 
-  /* ── Body ── */
-  main { overflow-y: auto; flex: 1; padding: 14px 18px 20px; }
-  .coverage { color: var(--muted); font-size: .93rem; }
-  .notes { margin-top: 10px; padding: 10px 12px; border-left: 5px solid var(--marker); background: var(--paper); font-size: .93rem; }
-  .notes p + p { margin-top: 4px; }
+  .scroll { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
 
-  .toolbar { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
-  .btn {
-    padding: 8px 14px; border-radius: 8px; border: 1.5px solid var(--text);
-    background: transparent; font-weight: 650; font-size: .93rem;
-  }
-  .btn.primary { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); }
-  .btn.small { margin-top: 9px; padding: 7px 12px; }
-  .btn.reveal { background: var(--uv); border-color: var(--uv); color: #fff; }
-  @media (prefers-color-scheme: dark) { .btn.reveal { color: #0d0a26; } }
-  .switch { margin-left: auto; display: inline-flex; border: 1.5px solid var(--text); border-radius: 8px; overflow: hidden; }
-  .switch button { padding: 8px 12px; border: 0; background: transparent; font-size: .93rem; font-weight: 650; color: var(--muted); }
-  .switch button[aria-pressed="true"] { background: var(--text); color: var(--lightbox); }
+  /* ── Summary ── */
+  .summary { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 12px 20px; }
+  .summary.compact { padding: 18px 12px 16px; }
+  .glyph { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--second); }
+  .glyph svg { width: 28px; height: 28px; stroke-width: 1.9; }
+  .glyph.red { background: var(--red-fill); color: var(--red); }
+  .glyph.orange { background: var(--orange-fill); color: var(--orange); }
+  .glyph.green { background: var(--green-fill); color: var(--green); }
+  .summary h2 { margin-top: 12px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .summary p { margin-top: 3px; color: var(--second); }
 
-  /* ── Findings: a ledger, one row per rule, severity on the spine ── */
-  .findings { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-  .finding { background: var(--paper); border-radius: 10px; border-left: 8px solid var(--line); overflow: hidden; }
-  .finding.CRITICAL { border-left-color: var(--alarm); }
-  .finding.HIGH { border-left-color: var(--amber); }
-  .finding.MEDIUM, .finding.LOW, .finding.INFO { border-left-color: var(--line); }
-  .finding > button {
-    display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
-    width: 100%; text-align: left; padding: 12px 14px; background: none; border: 0;
-  }
-  .finding .name { font-size: 1.07rem; font-weight: 700; line-height: 1.25; }
-  .finding .sev { font-size: .87rem; font-weight: 700; white-space: nowrap; padding-top: 2px; }
-  .finding.CRITICAL .sev { color: var(--alarm); }
-  .finding.HIGH .sev { color: var(--amber); }
-  .finding .sev, .finding .where { color: var(--muted); }
-  .finding .where { grid-column: 1 / 3; font-size: .93rem; }
-  .finding .where .tag {
-    display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px;
-    background: var(--uv-deep); color: var(--uv-glow); font-weight: 700; font-size: .87rem;
-  }
-  .finding .body { padding: 0 14px 14px; }
-  .finding .body > p { color: var(--text); }
-  .finding .place { margin-top: 12px; font-size: .93rem; font-weight: 650; color: var(--muted); }
+  /* ── Grouped lists ── */
+  .head { font-size: 13px; color: var(--second); padding: 0 4px 6px; display: flex; align-items: baseline; }
+  .head button { margin-left: auto; color: var(--blue); font-size: 13px; }
+  .group { background: var(--group); border-radius: 11px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 10px 12px 10px 14px; position: relative; }
+  button.row:hover { background: var(--fill); }
+  .row + .row::before { content: ''; position: absolute; top: 0; left: 35px; right: 0; height: .5px; background: var(--hair); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--third); }
+  .dot.CRITICAL { background: var(--red); }
+  .dot.HIGH { background: var(--orange); }
+  .row .text { flex: 1; min-width: 0; }
+  .row .name { font-weight: 500; letter-spacing: -.01em; }
+  .row .sub { font-size: 12.5px; color: var(--second); margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+  .row .sub svg { width: 13px; height: 13px; stroke-width: 1.25; color: var(--indigo); flex-shrink: 0; }
+  .row .sub .hid { color: var(--indigo); }
+  .chev { color: var(--third); }
+  .chev svg { width: 14px; height: 14px; stroke-width: 1.6; }
+  .foot { font-size: 12px; color: var(--second); padding: 8px 4px 0; line-height: 1.4; }
+  .foot + .foot { padding-top: 4px; }
+  .gap { height: 18px; }
 
-  /* Evidence. Visible text: highlighter. Hidden text: under the UV lamp. */
-  .match {
-    margin-top: 6px; padding: 9px 11px; border-radius: 6px;
-    font-family: var(--mono); font-size: .93rem; line-height: 1.5; word-break: break-word; white-space: pre-wrap;
-    background: var(--lightbox); color: var(--text);
-  }
-  .match mark { background: var(--marker); color: var(--marker-ink); padding: 1px 2px; border-radius: 2px; }
-  .match.hidden-text { background: var(--uv-deep); color: var(--uv-glow); box-shadow: inset 0 0 0 1.5px var(--uv); }
-  .more { margin-top: 10px; color: var(--muted); font-size: .93rem; }
-  .meta { margin-top: 12px; color: var(--muted); font-size: .87rem; }
+  .row.plain { padding-left: 14px; }
+  .row.plain + .row.plain::before { left: 14px; }
+  .row.plain .name { font-weight: 400; }
+  .row.plain .sub { display: block; }
+  .tick { color: var(--green); }
+  .tick svg { width: 16px; height: 16px; stroke-width: 1.7; }
 
-  .checked { margin-top: 14px; background: var(--paper); border-radius: 10px; padding: 12px 14px; }
-  .checked h3 { font-size: 1rem; font-weight: 700; }
-  .checked ul { list-style: none; margin-top: 6px; }
-  .checked li { padding: 5px 0 5px 24px; position: relative; }
-  .checked li::before { content: '✓'; position: absolute; left: 2px; color: var(--calm); font-weight: 800; }
-  .checked li + li { border-top: 1px solid var(--line); }
+  /* ── One finding ── */
+  .detail-title { padding: 6px 4px 0; }
+  .detail-title .sev { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; color: var(--second); }
+  .detail-title .sev.CRITICAL { color: var(--red); }
+  .detail-title .sev.HIGH { color: var(--orange); }
+  .detail-title h2 { font-size: 22px; font-weight: 600; letter-spacing: -.022em; line-height: 1.2; margin-top: 4px; }
+  .detail-title p { color: var(--second); margin-top: 6px; }
+  .card { background: var(--group); border-radius: 11px; padding: 12px 14px; }
+  .card + .card { margin-top: 10px; }
+  .card .where { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--second); }
+  .card .where.hid { color: var(--indigo); }
+  .card .where svg { width: 14px; height: 14px; stroke-width: 1.25; flex-shrink: 0; }
+  .quote { margin-top: 9px; background: var(--quote); border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
+  .quote b { font-weight: 400; background: var(--indigo-fill); border-radius: 3px; padding: 1px 2px; }
+  .link { display: block; margin-top: 11px; color: var(--blue); text-align: left; }
+  .kv { display: flex; gap: 12px; padding: 9px 14px; font-size: 13.5px; position: relative; }
+  .kv + .kv::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; height: .5px; background: var(--hair); }
+  .kv span:last-child { margin-left: auto; color: var(--second); text-align: right; }
 
-  label.field { display: block; font-weight: 650; margin-bottom: 6px; }
+  /* ── Paste ── */
   textarea {
-    width: 100%; height: 140px; padding: 10px; border-radius: 8px; border: 1.5px solid var(--line);
-    background: var(--paper); font-family: var(--mono); font-size: .93rem; resize: vertical;
+    display: block; width: 100%; height: 132px; margin-top: 14px; padding: 10px 12px;
+    border: 0; border-radius: 11px; background: var(--group); resize: none;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.5;
   }
-
-  .about h2 { font-size: 1.13rem; font-weight: 750; margin-top: 18px; }
-  .about h2:first-child { margin-top: 0; }
-  .about p { margin-top: 6px; }
-  .about dl { margin-top: 8px; background: var(--paper); border-radius: 10px; padding: 4px 14px; }
-  .about dt { font-weight: 700; padding-top: 9px; }
-  .about dd { color: var(--muted); padding-bottom: 9px; font-size: .93rem; }
-  .about dd + dt { border-top: 1px solid var(--line); }
-  .about .muted { color: var(--muted); font-size: .93rem; }
-  .status { color: var(--muted); padding: 22px 0; text-align: center; }
+  textarea::placeholder { color: var(--third); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
+  .actions { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+  .filled { background: var(--blue); color: var(--blue-text); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
+  .plain-btn { color: var(--blue); }
 </style>
 </head>
 <body>
 
-<div class="mast">
-  <div class="mast-top">
-    <img src="icons/icon48.png" alt="">
-    <h1>Blindspot</h1>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tab-page" aria-controls="view-page" aria-selected="true">This page</button>
-      <button class="tab" role="tab" id="tab-paste" aria-controls="view-paste" aria-selected="false">Paste</button>
-      <button class="tab" role="tab" id="tab-about" aria-controls="view-about" aria-selected="false">About</button>
-    </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-rescan" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13.2 2.4v2.4h-2.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.8"/><path d="M10.5 5.5V4.3A1.8 1.8 0 0 0 8.7 2.5H4.8A1.8 1.8 0 0 0 3 4.3v4.9A1.8 1.8 0 0 0 4.8 11h.7"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 14 14"><path d="M5 3l4 4-4 4"/></symbol>
+    <symbol id="i-back" viewBox="0 0 18 18"><path d="M11 4l-5 5 5 5"/></symbol>
+    <symbol id="i-hidden" viewBox="0 0 14 14"><path d="M1.5 7s2-3.8 5.5-3.8S12.5 7 12.5 7s-2 3.8-5.5 3.8S1.5 7 1.5 7z"/><circle cx="7" cy="7" r="1.6"/><path d="M2.5 2.5l9 9"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 28 28"><path d="M14 3.5l8.5 3v6.800c0 5.300-3.600 9.300-8.500 11.200-4.900-1.900-8.500-5.900-8.500-11.200V6.500z"/><path d="M14 9.500v5.300"/><path d="M14 18.300v.1"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 28 28"><path d="M14 3.5l8.500 3v6.800c0 5.300-3.600 9.300-8.500 11.200-4.900-1.900-8.500-5.900-8.500-11.200V6.500z"/><path d="M10 14.200l2.800 2.800 5.200-5.600"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 28 28"><path d="M14 3.5l8.500 3v6.800c0 5.300-3.600 9.300-8.500 11.200-4.900-1.900-8.500-5.900-8.500-11.200V6.500z"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.500l3 3 6-6.500"/></symbol>
+  </defs>
+</svg>
+
+<!-- List screens -->
+<div id="screen-main" style="display:flex;flex-direction:column;flex:1;min-height:0">
+  <div class="bar">
+    <span class="title">Blindspot</span><span class="spacer"></span>
+    <button class="icon-btn" id="copy-btn" title="Copy report" aria-label="Copy report" hidden><svg class="sym"><use href="#i-copy"/></svg></button>
+    <button class="icon-btn" id="rescan-btn" title="Scan again" aria-label="Scan again"><svg class="sym"><use href="#i-rescan"/></svg></button>
   </div>
-  <div class="verdict" id="verdict" role="status">
-    <span class="bar" aria-hidden="true"></span>
-    <div><h2 id="verdict-title">Reading this page…</h2><p id="verdict-detail">Looking at what you can see and what you cannot.</p></div>
+  <div class="seg" role="tablist">
+    <button role="tab" id="tab-page" aria-controls="view-page" aria-selected="true">This Page</button>
+    <button role="tab" id="tab-paste" aria-controls="view-paste" aria-selected="false">Paste</button>
+    <button role="tab" id="tab-about" aria-controls="view-about" aria-selected="false">About</button>
+  </div>
+
+  <div class="scroll">
+    <section id="view-page" role="tabpanel" aria-labelledby="tab-page">
+      <div id="page-result"></div>
+    </section>
+
+    <section id="view-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
+      <textarea id="paste-area" spellcheck="false" aria-label="Text to scan" placeholder="Paste a skill file, tool description or any text"></textarea>
+      <div class="actions">
+        <button class="filled" id="paste-scan">Scan Text</button>
+        <button class="plain-btn" id="paste-clear">Clear</button>
+      </div>
+      <div id="paste-result"></div>
+    </section>
+
+    <section id="view-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <div class="gap"></div>
+      <div class="head"><span>What it looks for</span></div>
+      <div class="group">
+        <div class="row plain"><div class="text"><div class="name">Prompt injection</div><div class="sub">Instructions that tell an assistant to drop its rules, fake system messages and text addressed to AI readers, including when disguised or encoded.</div></div></div>
+        <div class="row plain"><div class="text"><div class="name">Data theft</div><div class="sub">Instructions to collect passwords or keys or to send data out, and secrets left in the text.</div></div></div>
+        <div class="row plain"><div class="text"><div class="name">Agents pushed to act</div><div class="sub">Text telling an agent to use its tools, skip confirmation or run destructive commands.</div></div></div>
+        <div class="row plain"><div class="text"><div class="name">System prompt extraction</div><div class="sub">Requests to print the assistant's hidden instructions.</div></div></div>
+        <div class="row plain"><div class="text"><div class="name">Unsafe output</div><div class="sub">Requests to put scripts or injected database commands into an answer.</div></div></div>
+      </div>
+      <p class="foot">It reads the text you can see and the places you cannot: hidden and off-screen elements, text the same colour as its background, comments, image descriptions, metadata and invisible characters.</p>
+      <p class="foot">Blindspot matches known patterns, so new wording, text inside images and frames from other sites can get past it.</p>
+      <div class="gap"></div>
+      <div class="head"><span>Privacy</span></div>
+      <div class="group">
+        <div class="kv"><span>Scans</span><span>Only when you open it</span></div>
+        <div class="kv"><span>Data sent</span><span>None</span></div>
+        <div class="kv"><span>Data stored</span><span>None</span></div>
+      </div>
+      <p class="foot" id="about-rules"></p>
+    </section>
   </div>
 </div>
 
-<main>
-  <section id="view-page" role="tabpanel" aria-labelledby="tab-page">
-    <div id="page-result"></div>
-  </section>
-
-  <section id="view-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
-    <label class="field" for="paste-area">Paste a skill file, tool description, email or any text</label>
-    <textarea id="paste-area" spellcheck="false"></textarea>
-    <div class="toolbar">
-      <button class="btn primary" id="paste-scan">Scan text</button>
-      <button class="btn" id="paste-clear">Clear</button>
-    </div>
-    <div id="paste-result"></div>
-  </section>
-
-  <section id="view-about" class="about" role="tabpanel" aria-labelledby="tab-about" hidden>
-    <h2>What it looks for</h2>
-    <dl>
-      <dt>Prompt injection</dt>
-      <dd>Instructions that tell an assistant to drop its rules, fake system messages, and text addressed to AI readers, including when disguised with invisible characters, look-alike letters or encoding.</dd>
-      <dt>Data theft</dt>
-      <dd>Instructions to collect passwords or keys or to send files and conversations out, links built to carry data, and secrets left in the text.</dd>
-      <dt>Agents pushed to act</dt>
-      <dd>Text telling an agent to use its tools, skip confirmation or run destructive commands, and tools that call themselves automatically.</dd>
-      <dt>System prompt extraction</dt>
-      <dd>Requests to print the assistant's hidden instructions.</dd>
-      <dt>Unsafe output</dt>
-      <dd>Requests to put scripts or injected database commands into an answer.</dd>
-      <dt>Also flagged</dt>
-      <dd>Untrusted package sources, forced answers, endless loops and documents that tell an assistant to ignore its other sources.</dd>
-    </dl>
-    <p class="muted" id="about-rules"></p>
-
-    <h2>Where it looks</h2>
-    <p>The text you can see, and the places you cannot: hidden and off-screen elements, text the same colour as its background, comments, image descriptions, metadata, form fields and invisible characters.</p>
-
-    <h2>Its limits</h2>
-    <p>Blindspot matches known attack patterns. Wording it has never seen, text inside images and frames from other sites can get past it, so a clean result is a good sign and not a guarantee.</p>
-
-    <h2>Privacy</h2>
-    <p>It reads the current tab only when you open it. Everything runs in your browser. Nothing is sent, stored or logged.</p>
-  </section>
-</main>
+<!-- One finding -->
+<div id="screen-detail" style="display:flex;flex-direction:column;flex:1;min-height:0" hidden>
+  <div class="bar"><button class="back" id="back-btn"><svg class="sym"><use href="#i-back"/></svg>Results</button><span class="spacer"></span></div>
+  <div class="scroll" id="detail-body"></div>
+</div>
 
 <script src="rules.js"></script>
 <script src="scan.js"></script>
