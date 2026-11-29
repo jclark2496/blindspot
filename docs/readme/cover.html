@@ -39,11 +39,11 @@ h1 { font-size: 8.8cqw; font-weight: 600; letter-spacing: -.67cqw; line-height: 
 h1 { font-size: 7.95cqw; letter-spacing: -.57cqw; }
 .signal { position: absolute; right: -7%; top: -31%; width: 66cqw; height: 66cqw; border-radius: 50%; z-index: -1; background: repeating-radial-gradient(circle at 50% 50%, transparent 0 1.5cqw, #b7f37c44 1.55cqw 1.62cqw, transparent 1.67cqw 2.6cqw); }
 .scope { position: absolute; right: -13%; bottom: -80%; width: 64cqw; height: 64cqw; z-index: -2; border-radius: 50%; background: #33473a; }
-.specimen { position: absolute; right: 5%; width: 43%; top: 21%; aspect-ratio: 671/494; overflow: hidden; border-radius: .7cqw; background: #fff; box-shadow: .3cqw 1.6cqw 3cqw #0006; }
-.specimen img { display: block; position: absolute; width: 178.84%; max-width: none; left: -39.49%; top: -26.1%; }
+.specimen { position: absolute; right: 5%; width: 43%; top: 7%; aspect-ratio: 960/840; overflow: hidden; border-radius: .7cqw; background: #fff; box-shadow: .3cqw 1.6cqw 3cqw #0006; }
+.specimen img { display: block; width: 100%; }
 .top .mark { color: #c7fa82; }
 .tag { font-size: inherit; color: var(--muted); }
-.note { top: 10.8%; color: #d6e5c7; }
+.note { display: none; }
 @media (max-width:650px) {
   .copy { top: 18%; width: 90%; }
   h1 { font-size: 12.5cqw; letter-spacing: -.9cqw; }
@@ -59,9 +59,9 @@ h1 { font-size: 7.95cqw; letter-spacing: -.57cqw; }
 <main class="cover">
   <div class="top"><svg class="mark" aria-hidden="true" viewBox="0 0 18 29" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M3 2v7c0 4 6 4 6 8v10M7 2v7c0 3 2 4 2 7M11 2v7c0 3-2 4-2 7m6-14v7c0 4-6 4-6 8"/><circle cx="9" cy="24" r="1" fill="currentColor"/></svg><span class="word">forkthis</span></div>
   <div class="note">Chrome extension</div>
-  <div class="copy"><h1>Blindspot</h1><p class="sub">Inspect AI skills before giving them to an agent.</p></div>
-  <p class="foot"><span class="rule"></span>Static analysis · AI tooling</p>
+  <div class="copy"><h1>Blindspot</h1><p class="sub">Find text planted to steer AI assistants, including what you cannot see.</p></div>
+  <p class="foot"><span class="rule"></span>Chrome extension · static analysis</p>
   <div class="signal" aria-hidden="true"></div><div class="scope" aria-hidden="true"></div>
-  <div class="specimen"><img src="https://forkthis.ai/assets/shots/blindspot.jpg" alt="Blindspot reports two critical findings in the selected skill file"></div>
+  <div class="specimen"><img src="popup.png" alt="Blindspot reports five high-risk findings hidden in a product review page"></div>
 </main>
 </html>

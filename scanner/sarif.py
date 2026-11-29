@@ -148,7 +148,7 @@ def results_to_sarif(results: Iterable[ScanResult], min_severity: str = "INFO", 
                 "driver": {
                     "name": "Blindspot",
                     "informationUri": "https://github.com/blindspot-ai/blindspot",
-                    "semanticVersion": "0.1.0",
+                    "semanticVersion": "0.2.0",
                     "rules": _rules_metadata(),
                 }
             },

@@ -38,3 +38,5 @@ blindspot.sarif
 !.env.example
 # Local GitHub CLI auth cache (do not commit)
 .gh-local/
+tests/node_modules/
+tests/package-lock.json
